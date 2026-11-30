@@ -121,3 +121,9 @@ Health checks are performed when the Servers page is visited. The Go process als
 This feature adds panel-owned endpoints such as `/servers`, `/servers/compare` and `/configuration/multi-server`, **not new EasyDNS API endpoints**.
 
 For preconfigured nodes in Debian TOML (`[[servers]]`) or Docker Compose `.env` (`EASYDNS_UI_SERVER_N_TOKEN`), secrets are held in the Go process memory rather than copied to the panel-owned token directory. See [CONFIGURATION.md](CONFIGURATION.md) for examples.
+
+## Server inventory deep links (0.1.2-1)
+
+- Use `/servers#server-inventory` to jump directly to the managed installations list; the Servers page contains a visible shortcut to this section.
+- The **View in inventory** action on each topology card points to `/servers#server-{id}` and highlights that server's row. **Server status** also links to the inventory while multi-server is enabled.
+- If multi-server is disabled, opening `/servers` redirects to Configuration and displays instructions for enabling it rather than an unexplained 404. Config-managed disabled mode must be changed in TOML/environment, not through the hidden checkbox.

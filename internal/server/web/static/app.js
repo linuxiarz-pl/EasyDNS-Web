@@ -18,6 +18,15 @@
       else select.form.submit();
     });
   });
+  // DNSSEC exclusion is applied server-side, before pagination. Submit the
+  // current record filters without resetting name/type choices.
+  document.querySelectorAll('input[data-record-filter-toggle]').forEach(input => {
+    input.addEventListener('change', () => {
+      if (!input.form) return;
+      if (typeof input.form.requestSubmit === 'function') input.form.requestSubmit();
+      else input.form.submit();
+    });
+  });
   document.querySelectorAll('.bar-fill[data-count]').forEach(bar => {
     const count = Number(bar.dataset.count), total = Number(bar.dataset.total);
     const ratio = Number.isFinite(count) && Number.isFinite(total) && total > 0 ? 100 * count / total : 0;

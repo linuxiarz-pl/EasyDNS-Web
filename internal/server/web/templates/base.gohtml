@@ -30,7 +30,14 @@
  {{end}}<a href="https://git.linuxiarz.pl/gru/EasyDNS" target="_blank" rel="noopener noreferrer" class="tool-button"><svg class="ico"><use href="{{asset "icons.svg"}}#book"/></svg><span>Documentation</span></a><a href="/audit" class="tool-button"><svg class="ico"><use href="{{asset "icons.svg"}}#list"/></svg><span>Audit</span></a><a href="/configuration" class="tool-button"><svg class="ico"><use href="{{asset "icons.svg"}}#settings"/></svg><span>Configuration</span></a><form method="post" action="/logout" class="inline"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button type="submit" class="tool-button"><svg class="ico"><use href="{{asset "icons.svg"}}#logout"/></svg><span>Sign out</span></button></form></div>
  </header>
  <main class="content" id="main">
-   <div class="page-head"><div class="page-head-left"><p class="eyebrow"><span class="indicator"></span> {{if .MultiServer}}Managing {{.SelectedNode.Name}} · {{.SelectedNode.Role}} label{{else}}EasyDNS control room{{end}}</p><h1>{{.Title}}</h1><p class="page-subtitle">{{.Subtitle}}</p></div><div class="page-head-right"><span class="operator-label">{{.User}}</span></div></div>
+   <div class="page-head"><div class="page-head-left"><p class="eyebrow"><span class="indicator"></span> {{if .MultiServer}}Managing {{.SelectedNode.Name}} · {{.SelectedNode.Role}} label{{else}}EasyDNS control room{{end}}</p><h1>{{.Title}}</h1><p class="page-subtitle">{{.Subtitle}}</p></div><div class="page-head-right">{{if or (eq .Active "overview") (eq .Active "metrics")}}
+   <div class="telemetry-toolbar" data-telemetry-toolbar aria-label="Time-series controls">
+     <label class="time-field"><span class="sr-only">Global chart time range</span><select class="field compact-field" data-global-range><option value="15m">Last 15 minutes</option><option value="1h">Last hour</option><option value="6h">Last 6 hours</option><option value="12h">Last 12 hours</option><option value="24h" selected>Last 24 hours</option></select></label>
+     <label class="time-field"><span class="sr-only">Global chart downsampling</span><select class="field compact-field" data-global-step><option value="auto" selected>Downsample: Auto</option><option value="15s">15 seconds</option><option value="30s">30 seconds</option><option value="1m">1 minute</option><option value="5m">5 minutes</option><option value="15m">15 minutes</option><option value="1h">1 hour</option></select></label>
+     <button type="button" class="tool-button" data-telemetry-refresh title="Refresh dashboard measurements"><svg class="ico"><use href="{{asset "icons.svg"}}#refresh"/></svg><span>Refresh now</span></button>
+     {{if eq .Active "metrics"}}<button type="button" class="tool-button" data-telemetry-export title="Export currently displayed chart samples"><svg class="ico"><use href="{{asset "icons.svg"}}#list"/></svg><span>Export CSV</span></button>{{else}}<a href="/metrics" class="tool-button">All metrics</a>{{end}}
+   </div>
+   {{else}}<span class="operator-label">{{.User}}</span>{{end}}</div></div>
    {{if and .MultiServer (ne .Active "servers")}}<div class="active-server-context" role="status">{{if and (eq .Active "metrics") (ne .Data.MetricsMode "single")}}<span class="context-label"><span class="dot ok"></span>FLEET METRICS</span><strong>All configured servers</strong><span class="context-hint">Charts compare servers; the top selector still controls other DNS pages.</span>{{else}}<span class="context-label"><span class="dot ok"></span>ACTIVE SERVER</span><strong>{{.SelectedNode.Name}}</strong><span class="context-role">{{.SelectedNode.Role}} label</span><span class="context-target mono" title="EasyDNS API target">{{.SelectedNode.URL}}</span><span class="context-hint">All DNS data and actions on this page target this server only.</span>{{end}}</div>{{end}}
    {{if .Message}}<div class="notice {{.MessageType}}" role="alert"><span>{{.Message}}</span><button class="notice-dismiss" type="button" aria-label="Dismiss notice">×</button></div>{{end}}
    {{template "content" .}}
@@ -40,3 +47,18 @@
 </div>
 <div id="sidebarOverlay" class="sidebar-overlay" aria-hidden="true"></div>
 </body></html>{{end}}
+
+{{define "chart_controls"}}
+<div class="chart-tools" aria-label="Options for {{.}}">
+  <label><span class="sr-only">Time range for {{.}}</span><select class="chart-select" data-chart-range title="Time range for {{.}}"><option value="global" selected>Page range</option><option value="15m">15 min</option><option value="1h">1 h</option><option value="6h">6 h</option><option value="12h">12 h</option><option value="24h">24 h</option></select></label>
+  <label><span class="sr-only">Downsampling for {{.}}</span><select class="chart-select" data-chart-step title="Downsampling for {{.}}"><option value="global" selected>Page step</option><option value="auto">Auto</option><option value="15s">15 s</option><option value="30s">30 s</option><option value="1m">1 min</option><option value="5m">5 min</option><option value="15m">15 min</option><option value="1h">1 h</option></select></label>
+</div>
+{{end}}
+
+{{define "metric_chart"}}
+<section class="panel chart-card">
+  <div class="panel-head chart-head"><div class="chart-heading"><h2>{{.Title}}</h2><p>{{.Description}}</p></div>{{template "chart_controls" .Title}}</div>
+  <canvas data-dns-chart="{{.ID}}" role="img" aria-label="{{.Title}} over selected time range"></canvas>
+  <div class="chart-foot" data-chart-legend="{{.ID}}">Measured EasyDNS samples</div>
+</section>
+{{end}}

@@ -68,3 +68,11 @@ The maximum is 15 remote servers plus the local instance. HTTP API transport is 
 - **Native OpenAPI:** `GET /api/v1/openapi.json` exists but is not used to invent UI operations.
 
 See [MULTI-SERVER.md](MULTI-SERVER.md) and [API-GAPS.md](API-GAPS.md) for role semantics and unsupported operations.
+
+## EasyDNS Web 0.1.2 — time-series presentation
+
+The **Go Web panel** continues to poll the existing native EasyDNS `GET /api/v1/stats` endpoint every 15 s. It does **not** scrape `/metrics`, Prometheus or Grafana; it does not depend on new Rust APIs or call the Rust `/api/v1/stats/history` endpoint. Stored measurements live in Go memory for at most 24 h; restarts discard the panel's series.
+
+The authenticated panel-only `GET /ui/telemetry?mode=single|split|aggregate&range=15m|1h|6h|12h|24h&step=auto|15s|30s|1m|5m|15m|1h` returns `samples`, `range`, `step`, `stepSeconds`, `from`, `to`, `intervalSeconds` and retention metadata. Fleet modes include `nodes`, and Aggregate includes strict complete-coverage rate buckets. Parameters are whitelisted and bounded. Without an explicit `step`, the legacy response retains raw 15-second data.
+
+Downsampling averages observed per-second rates, weights cache hit ratios by actual hit/miss rates, retains the maximum observed per-sample p50/p95/p99 within a bucket (not a recalculated quantile), and preserves gaps or counter resets as `null`. Chart controls in Overview and Metrics request these reduced series. Client-side CSV export contains only currently displayed measured values, not synthetic history. Additional source-rate charts are derived from the native `sources` map (recursive, authoritative, cache and forward); host CPU/memory data are deliberately not invented.

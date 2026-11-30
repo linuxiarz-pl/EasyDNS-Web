@@ -1,4 +1,4 @@
-# EasyDNS Web 0.1.1 — Debian panel configuration.
+# EasyDNS Web 0.1.2 — Debian panel configuration.
 # File: /etc/easydns-ui/config.toml
 # Edit with sudo; secrets must remain readable only by root and the panel group.
 # sudo chown root:easydns-ui /etc/easydns-ui/config.toml

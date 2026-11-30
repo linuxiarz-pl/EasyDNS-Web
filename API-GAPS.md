@@ -11,7 +11,7 @@ This list is based on the supplied EasyDNS Rust **0.1.4** implementation, not a 
 | Editing transfer ACLs, upstream primaries, notify targets or TSIG of an existing zone | Not provided. Zone configuration is visible with GET; no general REST setter for these fields. |
 | Automatic remote token discovery/rotation | Not provided. Each remote EasyDNS auto-generates its own token. An administrator must supply that token securely to the Go panel, or use a local tunnel. |
 | Query log | No REST endpoint for historical DNS client queries. `GET /query` is only an immediate diagnostic lookup. |
-| Native 24-hour historical graphs | `/stats` returns counters and a snapshot. The Go service samples at 15-second intervals, up to six hours in memory per enabled node. No fabricated 24-hour history. |
+| Native 24-hour historical graphs | `/stats` returns counters and a snapshot. The Go service samples at 15-second intervals, up to 24 hours in memory per enabled node. No fabricated 24-hour history. |
 | Per-zone query rate | No per-zone QPS. The Zone Details screen does not display an invented rate chart. |
 | Transfer queue position / ETA / percentage progress | `/zones/{zone}/transfers` provides history, not live queue/progress. |
 | Generic ZoneConfig editor | No arbitrary REST configuration mutation. Create primary, replace complete zone text, delete API-created overlays, but do not edit config-only fields. |

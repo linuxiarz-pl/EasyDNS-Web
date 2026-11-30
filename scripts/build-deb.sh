@@ -3,7 +3,7 @@
 set -eu
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 ARCH=${GOARCH:-amd64}
-VERSION=${VERSION:-0.1.1}
+VERSION=${VERSION:-0.1.2-1}
 case "$ARCH" in
   amd64|arm64) ;;
   *) echo "Unsupported architecture: $ARCH (use amd64 or arm64)" >&2; exit 1 ;;
@@ -17,7 +17,7 @@ chmod 0755 "$STAGING"
 mkdir -p "$STAGING/DEBIAN" "$STAGING/usr/bin" "$STAGING/lib/systemd/system" "$STAGING/etc/easydns-ui" "$ROOT/dist"
 cd "$ROOT"
 # Each build embeds its own fingerprint into the static asset filenames.
-# The package release remains 0.1.1 unless the operator explicitly changes it.
+# The package release defaults to 0.1.2-1 unless explicitly overridden.
 BUILD_ID=${BUILD_ID:-$(date -u +%Y%m%dT%H%M%S)-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')}
 case "$BUILD_ID" in
   ''|*[!A-Za-z0-9._-]*) echo 'Invalid BUILD_ID' >&2; exit 1 ;;

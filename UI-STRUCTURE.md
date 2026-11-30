@@ -11,6 +11,7 @@ DNS
     Import full zone file       /zones/import
     Zone details                /zones/{zone}
       Records                   /zones/{zone}/records
+        Hide DNSSEC records     ?hide_dnssec=1 (UI-only filter, before pagination)
         Add record              /zones/{zone}/records/new
         Edit record             /zones/{zone}/records/{id}/edit
         Delete record           /zones/{zone}/records/{id}/delete
@@ -47,6 +48,8 @@ The original navigation remains, with two additions:
 ```text
 FLEET
   Servers                       /servers
+    Server inventory            /servers#server-inventory
+    Specific inventory row      /servers#server-{id}
     Add server                  /servers/new
     Compare zone serials        /servers/compare?zone=example.com.
     Edit display role           /servers/{id}/role (POST)

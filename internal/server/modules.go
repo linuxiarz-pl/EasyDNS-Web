@@ -200,6 +200,9 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 		d.MetricTotal = len(d.MetricNodes)
 	}
 	sm, e, last := s.telemetry.Snapshot()
+	if len(sm) > 0 {
+		d.RecentQueryRate = sm[len(sm)-1].QueryRate
+	}
 	d.SamplingCount = len(sm)
 	d.SamplingTime = last
 	d.SamplingError = e

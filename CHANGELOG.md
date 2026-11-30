@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.2-1 — DNSSEC / server inventory patch
+
+- Add an optional **Hide DNSSEC records** checkbox on Zone → Records. Hides RRSIG, DNSKEY, NSEC/NSEC3, NSEC3PARAM, DS, CDS and CDNSKEY before paginating the Go panel view; native EasyDNS data remains unchanged.
+- Preserve name and record-type filters when paging the filtered list. Go uses native `GET /api/v1/zones/{zone}/records` with a raw-record cursor and does not require an API schema change.
+- Fix server-inventory navigation: add `/servers#server-inventory` shortcut, links to individual inventory rows, and a Server status shortcut; explain how to enable multi-server when `/servers` is unavailable instead of returning 404.
+- Add API-backed integration tests for signed zones containing over 1,000 DNSSEC records, next/previous navigation, type filters, and server anchors.
+
+
+## 0.1.2 — 2026-11-30
+
+- Update EasyDNS **Web** Overview and Metrics pages to align with `design/reference` (OLED cards, tight metric grids, transparent context, improved line charts). No changes required to the Rust DNS service.
+- Add global time range (15m, 1h, 6h, 12h, 24h) and downsampling controls (Auto, 15s, 30s, 1m, 5m, 15m, 1h); override both at each chart. Preserve selections locally per page/scope.
+- Extend authenticated Go `/ui/telemetry` with `range` and `step`; aggregate genuine in-memory `/api/v1/stats` polls server-side, keeping missing/reset values missing. Retain up to 24 hours at 15-second polling.
+- Add 15 Metrics visualizations, six Overview visualizations, sampled query sources, cache traffic/evictions, response error ratio, rate limiting and CSV export from displayed measured data.
+- Preserve Single / Aggregate / Split per-node views, weighted fleet cache ratio and per-node latency percentiles. No Prometheus/Grafana, no fake metrics or browser-side DNS credentials.
+- Update tests, release build version and operator documentation.
+
 ## 0.1.1 — 2026-11-30
 
 - Simplify the login screen and remove redundant credential and control-room copy.

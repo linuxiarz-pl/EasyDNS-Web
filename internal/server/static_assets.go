@@ -15,7 +15,7 @@ import (
 )
 
 // BuildID is injected by Docker/Debian build scripts. It deliberately changes
-// at build time, even when the public package version stays at 0.1.1.
+// at build time, even when the public package version stays at 0.1.2.
 // In regular `go test` / `go build` content hashes still identify every asset.
 var BuildID = "development"
 
