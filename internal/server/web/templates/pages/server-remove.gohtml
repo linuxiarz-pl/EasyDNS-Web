@@ -1,0 +1,6 @@
+{{define "content"}}
+<section class="panel form-card"><div class="panel-head"><div><h2>Remove managed connection</h2><p>No action is sent to EasyDNS. Only this panel's connection metadata and stored bearer token are removed.</p></div><span class="tag danger">REMOVE</span></div>
+<div class="panel-body"><div class="data-row"><span>Name</span><strong>{{.Data.ManagedNode.Name}}</strong></div><div class="data-row"><span>Endpoint</span><strong class="mono">{{.Data.ManagedNode.URL}}</strong></div><div class="data-row"><span>Panel role</span><strong>{{.Data.ManagedNode.Role}}</strong></div>
+<form method="post" action="/servers/{{.Data.ManagedNode.ID}}/remove" autocomplete="off"><input type="hidden" name="_csrf" value="{{.CSRF}}"><div class="field-row mt-4"><label for="confirm-name">Type <strong class="mono">{{.Data.ManagedNode.Name}}</strong> to confirm</label><input class="field" id="confirm-name" name="confirm_name" required spellcheck="false"></div><div class="form-actions"><a href="/servers" class="btn-ui">Cancel</a><button type="submit" class="btn-ui btn-danger-ui">Remove connection</button></div></form>
+</div></section>
+{{end}}

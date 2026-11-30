@@ -13,8 +13,7 @@ import (
 	"time"
 
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/config"
-	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/easydns"
-	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/telemetry"
+	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/multiserver"
 )
 
 var Version = "dev"
@@ -24,18 +23,29 @@ func New(cfg config.Config) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("panel auth: %w", err)
 	}
-	client, err := easydns.New(cfg.APIURL, cfg.TokenFile, cfg.APISocket)
+	registry, err := multiserver.NewConfigured(cfg.MultiServer, cfg.MultiServerExplicit, cfg.AllowInsecureHTTP, cfg.NodesDir, cfg.APIURL, cfg.TokenFile, cfg.APISocket, cfg.APIToken)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("multi-server registry: %w", err)
 	}
+	localName, localRole := cfg.LocalName, cfg.LocalRole
+	if localName == "" {
+		localName = "Local EasyDNS"
+	}
+	if localRole == "" {
+		localRole = "primary"
+	}
+	if err := registry.ApplyEnvironment(localName, localRole, cfg.Servers); err != nil {
+		return nil, fmt.Errorf("environment-managed servers: %w", err)
+	}
+	local, client, history := registry.Default()
 	ts, err := loadTemplates()
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, api: client, telemetry: telemetry.New(), auth: a, templates: ts}, nil
+	return &Server{cfg: cfg, api: client, telemetry: history, auth: a, templates: ts, nodes: registry, selectedNode: local}, nil
 }
 func (s *Server) Run(ctx context.Context) error {
-	go s.telemetry.Run(ctx, s.api)
+	go s.nodes.Run(ctx)
 	httpServer := &http.Server{Addr: s.cfg.Listen, Handler: s.Handler(), ReadHeaderTimeout: 7 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 80 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 1 << 20}
 	go func() {
 		<-ctx.Done()
@@ -85,10 +95,49 @@ func (s *Server) authorized(w http.ResponseWriter, r *http.Request) {
 	csrf := s.auth.csrf(sess)
 	ctx := context.WithValue(r.Context(), csrfKey{}, csrf)
 	r = r.WithContext(ctx)
+	view := *s // Request-local API / telemetry selection: never mutate shared Server.
+	if s.nodes.Enabled() {
+		id := "local"
+		if c, err := r.Cookie(activeNodeCookie); err == nil {
+			id = c.Value
+		}
+		node, client, history, ok := s.nodes.Get(id)
+		if !ok {
+			// A deleted/invalid selection must never silently redirect DNS writes
+			// to the local server. This also makes a stale browser cookie visible.
+			clearNodeCookie(w, s.cfg.CookieSecure)
+			if r.Method == http.MethodPost && r.URL.Path != "/servers/select" && r.URL.Path != "/logout" && r.URL.Path != "/configuration/multi-server" {
+				http.Error(w, "Selected server no longer exists. No DNS operation was performed. Choose a server on the Servers page.", http.StatusConflict)
+				return
+			}
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				redirect(w, r, "/servers?notice=server-selection-expired")
+				return
+			}
+			node, client, history = s.nodes.Default()
+		}
+		view.selectedNode, view.api, view.telemetry = node, client, history
+	}
+	view.dispatch(w, r)
+}
+func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/logout" && r.Method == "POST":
 		s.auth.setCookie(w, "", -1)
+		clearNodeCookie(w, s.cfg.CookieSecure)
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	case r.URL.Path == "/servers" && r.Method == "GET" && s.nodes.Enabled():
+		s.serversOverview(w, r)
+	case r.URL.Path == "/servers/new" && r.Method == "GET" && s.nodes.Enabled():
+		s.serverNewForm(w, r)
+	case r.URL.Path == "/servers" && r.Method == "POST" && s.nodes.Enabled():
+		s.serverCreate(w, r)
+	case r.URL.Path == "/servers/select" && r.Method == "POST" && s.nodes.Enabled():
+		s.serverSelect(w, r)
+	case r.URL.Path == "/servers/compare" && r.Method == "GET" && s.nodes.Enabled():
+		s.serverCompare(w, r)
+	case strings.HasPrefix(r.URL.Path, "/servers/") && s.nodes.Enabled():
+		s.serverAction(w, r)
 	case r.URL.Path == "/" && r.Method == "GET":
 		s.overview(w, r)
 	case r.URL.Path == "/ui/telemetry" && r.Method == "GET":
@@ -137,6 +186,8 @@ func (s *Server) authorized(w http.ResponseWriter, r *http.Request) {
 		s.status(w, r)
 	case r.URL.Path == "/configuration" && r.Method == "GET":
 		s.configuration(w, r)
+	case r.URL.Path == "/configuration/multi-server" && r.Method == "POST":
+		s.multiServerPreference(w, r)
 	case r.URL.Path == "/configuration/reload" && r.Method == "POST":
 		s.reload(w, r)
 	case strings.HasPrefix(r.URL.Path, "/zones/"):
@@ -169,7 +220,10 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, page, title, sub
 		alert = d.Error
 		kind = "danger"
 	}
-	v := PageView{Page: page, Title: title, Subtitle: subtitle, Active: active, Breadcrumb: breadcrumb, User: s.cfg.Username, CSRF: csrf(r), Message: alert, MessageType: kind, Data: d, BuildVersion: Version}
+	v := PageView{Page: page, Title: title, Subtitle: subtitle, Active: active, Breadcrumb: breadcrumb, User: s.cfg.Username, CSRF: csrf(r), Message: alert, MessageType: kind, Data: d, BuildVersion: Version, MultiServer: s.nodes.Enabled(), CanEditMultiServer: !s.cfg.MultiServerExplicit, LocalRoleConfigured: s.cfg.LocalRoleExplicit, SelectedNode: s.selectedNode, CurrentPath: r.URL.RequestURI()}
+	if s.nodes.Enabled() {
+		v.Nodes = s.nodes.All()
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := t.ExecuteTemplate(w, "base", v); err != nil {
 		slog.Error("render", "page", page, "err", err)
@@ -203,6 +257,18 @@ func notice(n string) (string, string) {
 		return "Cache invalidation completed.", "ok"
 	case "reloaded":
 		return "Configuration hot reload completed.", "ok"
+	case "server-added":
+		return "Remote EasyDNS server added. Its availability is checked live.", "ok"
+	case "server-removed":
+		return "Server connection removed from this panel. The DNS server was not changed.", "ok"
+	case "server-role":
+		return "Topology label updated. EasyDNS server configuration was not changed.", "ok"
+	case "server-selection-expired":
+		return "The previously selected server is no longer configured. Select a server before continuing.", "danger"
+	case "servers-enabled":
+		return "Multi-server management is enabled. Your local EasyDNS remains the default server.", "ok"
+	case "servers-disabled":
+		return "Multi-server management is disabled. Saved remote connections are retained but inactive.", "ok"
 	case "session-ended":
 		return "Signed out.", "ok"
 	default:
@@ -216,7 +282,12 @@ func (s *Server) get(ctx context.Context, path string, out any) error {
 	_, err := s.api.Get(ctx, path, out)
 	return err
 }
-func (s *Server) telemetryJSON(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) telemetryJSON(w http.ResponseWriter, r *http.Request) {
+	mode := r.URL.Query().Get("mode")
+	if s.nodes.Enabled() && len(s.nodes.All()) > 1 && (mode == "aggregate" || mode == "split") {
+		s.fleetTelemetry(w, r, mode)
+		return
+	}
 	smp, errText, last := s.telemetry.Snapshot()
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")

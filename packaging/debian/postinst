@@ -12,6 +12,9 @@ case "$1" in
       usermod -a -G easydns easydns-ui
     fi
     mkdir -p /etc/easydns-ui
+    mkdir -p /var/lib/easydns-ui/tokens
+    chown -R easydns-ui:easydns-ui /var/lib/easydns-ui
+    chmod 0700 /var/lib/easydns-ui /var/lib/easydns-ui/tokens
     chown root:easydns-ui /etc/easydns-ui
     chmod 0750 /etc/easydns-ui
     if [ ! -s /etc/easydns-ui/panel.password ]; then
@@ -26,9 +29,9 @@ case "$1" in
     fi
     chown root:easydns-ui /etc/easydns-ui/panel.password /etc/easydns-ui/session.key
     chmod 0640 /etc/easydns-ui/panel.password /etc/easydns-ui/session.key
-    if [ -f /etc/default/easydns-ui ]; then
-      chown root:easydns-ui /etc/default/easydns-ui
-      chmod 0640 /etc/default/easydns-ui
+    if [ -f /etc/easydns-ui/config.toml ]; then
+      chown root:easydns-ui /etc/easydns-ui/config.toml
+      chmod 0640 /etc/easydns-ui/config.toml
     fi
     if [ -d /run/systemd/system ]; then
       systemctl daemon-reload

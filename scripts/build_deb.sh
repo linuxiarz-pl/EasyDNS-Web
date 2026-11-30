@@ -4,7 +4,8 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 IMAGE=${IMAGE:-golang:1.23-bookworm}
-VERSION=${VERSION:-0.1.0}
+BUILD_ID=${BUILD_ID:-}
+VERSION=${VERSION:-0.1.1}
 ARCH=${ARCH:-${GOARCH:-all}}
 
 usage() {
@@ -16,8 +17,9 @@ on the host; Go, dpkg-deb, and cross-compilation tools run in the container.
 
 Options:
   --arch     Architectures to build (default: all = amd64 + arm64)
-  --version  Debian package version (default: 0.1.0)
+  --version  Debian package version (default: 0.1.1)
   --image    Debian-based Go image (default: golang:1.23-bookworm)
+  --build-id Optional unique build stamp for hashed static filenames
   -h, --help Show this message
 
 Environment alternatives: ARCH, GOARCH, VERSION, IMAGE.
@@ -25,14 +27,14 @@ Packages are written to ./dist/easydns-ui_VERSION_ARCH.deb.
 
 Examples:
   ./scripts/build_deb.sh
-  ./scripts/build_deb.sh --arch amd64 --version 0.2.0
+  ./scripts/build_deb.sh --arch amd64 --version 0.1.1
   IMAGE=golang:1.23-bookworm ./scripts/build_deb.sh --arch arm64
 HELP
 }
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --arch|--version|--image)
+    --arch|--version|--image|--build-id)
       option=$1
       shift
       if [ "$#" -eq 0 ]; then
@@ -44,6 +46,7 @@ while [ "$#" -gt 0 ]; do
         --arch) ARCH=$1 ;;
         --version) VERSION=$1 ;;
         --image) IMAGE=$1 ;;
+        --build-id) BUILD_ID=$1 ;;
       esac
       ;;
     -h|--help) usage; exit 0 ;;
@@ -65,6 +68,10 @@ case "$VERSION" in
     printf 'Invalid Debian package version: %s\n' "$VERSION" >&2
     exit 2
     ;;
+esac
+case "$BUILD_ID" in
+  ''|*[!A-Za-z0-9._-]*)
+    if [ -n "$BUILD_ID" ]; then echo "Invalid BUILD_ID" >&2; exit 2; fi ;;
 esac
 case "$IMAGE" in
   ''|*[!A-Za-z0-9._:/@-]*)
@@ -98,6 +105,7 @@ docker run --rm \
   --volume "$ROOT:/workspace:rw" \
   --workdir /workspace \
   --env "VERSION=$VERSION" \
+  --env "BUILD_ID=$BUILD_ID" \
   --env "ARCHES=$ARCHES" \
   --env GOOS=linux \
   --env CGO_ENABLED=0 \

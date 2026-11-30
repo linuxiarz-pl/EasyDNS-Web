@@ -10,3 +10,10 @@ EASYDNS_UI_SESSION_KEY_FILE=/etc/easydns-ui/session.key
 EASYDNS_UI_USERNAME=admin
 # Set to true only if users access the browser over HTTPS (e.g. behind a TLS proxy).
 EASYDNS_UI_COOKIE_SECURE=false
+
+# Optional multi-server management (disabled by default).
+# Optional bootstrap default: use Configuration > Panel settings to change it in the UI.
+# Once saved, the panel preference overrides this bootstrap value.
+EASYDNS_UI_MULTISERVER=false
+# Panel-owned private registry, saved preferences and per-remote-node control tokens.
+EASYDNS_UI_NODES_DIR=/var/lib/easydns-ui

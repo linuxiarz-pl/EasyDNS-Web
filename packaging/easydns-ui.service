@@ -10,13 +10,17 @@ User=easydns-ui
 Group=easydns-ui
 # Installer adds easydns-ui to the easydns group, if it exists.
 # Unix socket or generated control.token must be accessible to this user.
-EnvironmentFile=-/etc/default/easydns-ui
+# Loads /etc/easydns-ui/config.toml natively (no shell evaluation).
+# Optional environment overrides can be provided with a systemd drop-in.
+Environment=EASYDNS_UI_CONFIG_FILE=/etc/easydns-ui/config.toml
 ExecStart=/usr/bin/easydns-ui
 Restart=on-failure
 RestartSec=4s
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
+# Required only for optional multi-server token and node registry persistence.
+ReadWritePaths=/var/lib/easydns-ui
 ProtectHome=true
 ProtectKernelTunables=true
 ProtectKernelModules=true
