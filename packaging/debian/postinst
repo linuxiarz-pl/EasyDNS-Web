@@ -1,0 +1,40 @@
+#!/bin/sh
+set -e
+case "$1" in
+  configure)
+    if ! getent group easydns-ui >/dev/null 2>&1; then
+      addgroup --system easydns-ui
+    fi
+    if ! id easydns-ui >/dev/null 2>&1; then
+      adduser --system --ingroup easydns-ui --home /nonexistent --no-create-home --disabled-login --gecos 'EasyDNS web UI' easydns-ui
+    fi
+    if getent group easydns >/dev/null 2>&1; then
+      usermod -a -G easydns easydns-ui
+    fi
+    mkdir -p /etc/easydns-ui
+    chown root:easydns-ui /etc/easydns-ui
+    chmod 0750 /etc/easydns-ui
+    if [ ! -s /etc/easydns-ui/panel.password ]; then
+      umask 077
+      head -c 24 /dev/urandom | base64 | tr -d '\n' > /etc/easydns-ui/panel.password
+      printf '\n' >> /etc/easydns-ui/panel.password
+    fi
+    if [ ! -s /etc/easydns-ui/session.key ]; then
+      umask 077
+      head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /etc/easydns-ui/session.key
+      printf '\n' >> /etc/easydns-ui/session.key
+    fi
+    chown root:easydns-ui /etc/easydns-ui/panel.password /etc/easydns-ui/session.key
+    chmod 0640 /etc/easydns-ui/panel.password /etc/easydns-ui/session.key
+    if [ -f /etc/default/easydns-ui ]; then
+      chown root:easydns-ui /etc/default/easydns-ui
+      chmod 0640 /etc/default/easydns-ui
+    fi
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload
+      systemctl enable easydns-ui.service >/dev/null 2>&1 || true
+      systemctl restart easydns-ui.service >/dev/null 2>&1 || true
+    fi
+    ;;
+esac
+exit 0

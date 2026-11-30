@@ -1,0 +1,33 @@
+[Unit]
+Description=EasyDNS Web Administration Panel
+Documentation=https://git.linuxiarz.pl/gru/EasyDNS
+Wants=network-online.target
+After=network-online.target easydns.service
+
+[Service]
+Type=simple
+User=easydns-ui
+Group=easydns-ui
+# Installer adds easydns-ui to the easydns group, if it exists.
+# Unix socket or generated control.token must be accessible to this user.
+EnvironmentFile=-/etc/default/easydns-ui
+ExecStart=/usr/bin/easydns-ui
+Restart=on-failure
+RestartSec=4s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0077
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

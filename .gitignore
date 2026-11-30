@@ -1,0 +1,14 @@
+/bin/
+/dist/
+/.idea/
+/.vscode/
+.DS_Store
+*.log
+*.swp
+*.tmp
+*.deb
+*.zip
+*.key
+*.token
+panel.password
+session.key

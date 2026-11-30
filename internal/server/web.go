@@ -1,0 +1,206 @@
+package server
+
+import (
+	"embed"
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/config"
+	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/easydns"
+	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/telemetry"
+)
+
+//go:embed web/templates/*.gohtml web/templates/pages/*.gohtml web/static/* web/static/vendor/*
+var assets embed.FS
+
+type PageData struct {
+	Status        easydns.Status
+	Health        easydns.Health
+	Stats         easydns.Stats
+	Cache         easydns.Cache
+	Zone          easydns.Zone
+	Zones         []easydns.Zone
+	Records       []easydns.Record
+	Record        easydns.Record
+	Pagination    easydns.Pagination
+	Transfers     []easydns.Transfer
+	Upstreams     []easydns.UpstreamGroup
+	Policies      easydns.Policies
+	Blocklists    easydns.Blocklists
+	Audit         []easydns.AuditItem
+	Query         *easydns.QueryResult
+	Form          map[string]string
+	Filter        map[string]string
+	ETag          string
+	ZoneURL       string
+	IsPrimary     bool
+	Error         string
+	Success       string
+	Action        string
+	Tab           string
+	FieldErrors   map[string]string
+	SamplingCount int
+	SamplingTime  time.Time
+	SamplingError string
+	LastRate      string
+}
+type PageView struct {
+	Title, Subtitle, Page, Active, Breadcrumb, User, CSRF, Message, MessageType string
+	Data                                                                        PageData
+	Body                                                                        template.HTML
+	BuildVersion                                                                string
+}
+
+type Server struct {
+	cfg       config.Config
+	api       *easydns.Client
+	telemetry *telemetry.History
+	auth      *auth
+	templates map[string]*template.Template
+}
+
+func funcs() template.FuncMap {
+	return template.FuncMap{
+		"recordTypes": func() []string {
+			return []string{"A", "AAAA", "CNAME", "MX", "TXT", "NS", "PTR", "SRV", "CAA", "DS", "DNSKEY", "TLSA", "SSHFP", "NAPTR"}
+		},
+		"blockActions": func() []string { return []string{"nxdomain", "refused", "null", "address", "nodata"} },
+		"auditSizes":   func() []int { return []int{25, 50, 100, 250, 500, 1000} },
+		"inc":          func(v int) int { return v + 1 },
+		"dec":          func(v int) int { return v - 1 },
+		"multiply":     func(a, b int) int { return a * b },
+		"int": func(v any) string {
+			var n string
+			switch t := v.(type) {
+			case int:
+				n = strconv.Itoa(t)
+			case int64:
+				n = strconv.FormatInt(t, 10)
+			case uint32:
+				n = strconv.FormatUint(uint64(t), 10)
+			case uint64:
+				n = strconv.FormatUint(t, 10)
+			default:
+				n = fmt.Sprint(v)
+			}
+			neg := ""
+			if strings.HasPrefix(n, "-") {
+				neg = "-"
+				n = n[1:]
+			}
+			for i := len(n) - 3; i > 0; i -= 3 {
+				n = n[:i] + "," + n[i:]
+			}
+			return neg + n
+		},
+		"pct": func(v float64) string { return fmt.Sprintf("%.1f%%", v*100) },
+		"ms":  func(v float64) string { return fmt.Sprintf("%.1f ms", v*1000) },
+		"float": func(v any) string {
+			switch x := v.(type) {
+			case float64:
+				return fmt.Sprintf("%.1f", x)
+			case *float64:
+				if x != nil {
+					return fmt.Sprintf("%.1f", *x)
+				}
+			}
+			return "—"
+		},
+		"uptime": func(v uint64) string {
+			d := v / 86400
+			h := (v % 86400) / 3600
+			m := (v % 3600) / 60
+			return fmt.Sprintf("%dd %dh %dm", d, h, m)
+		},
+		"when": func(unix int64) string {
+			if unix == 0 {
+				return "—"
+			}
+			return time.Unix(unix, 0).Local().Format("2006-01-02 15:04:05")
+		},
+		"zoneurl": func(v string) string { return "/zones/" + easydns.Escape(v) },
+		"join":    strings.Join,
+		"get": func(m map[string]any, k string) any {
+			if m == nil {
+				return "—"
+			}
+			v, ok := m[k]
+			if !ok || v == nil {
+				return "—"
+			}
+			return v
+		},
+		"string": func(v any) string {
+			if v == nil {
+				return "—"
+			}
+			switch t := v.(type) {
+			case string:
+				return t
+			case []any:
+				parts := make([]string, 0, len(t))
+				for _, x := range t {
+					parts = append(parts, fmt.Sprint(x))
+				}
+				return strings.Join(parts, ", ")
+			case map[string]any:
+				raw, _ := json.Marshal(t)
+				return string(raw)
+			default:
+				return fmt.Sprint(t)
+			}
+		},
+		"asjson": func(v any) string { b, _ := json.MarshalIndent(v, "", "  "); return string(b) },
+		"lower":  strings.ToLower,
+		"eqkind": strings.EqualFold,
+		"selectval": func(m map[string]string, k string) string {
+			if m == nil {
+				return ""
+			}
+			return m[k]
+		},
+		"statusclass": func(v string) string {
+			v = strings.ToLower(v)
+			if v == "noerror" || v == "ok" || v == "healthy" || v == "loaded" {
+				return "ok"
+			}
+			if strings.Contains(v, "fail") || strings.Contains(v, "error") || strings.Contains(v, "expired") || strings.Contains(v, "not loaded") {
+				return "danger"
+			}
+			if strings.Contains(v, "pend") || strings.Contains(v, "degrad") || strings.Contains(v, "warning") {
+				return "warn"
+			}
+			return "ok"
+		},
+		"notempty": func(v string) bool { return strings.TrimSpace(v) != "" },
+	}
+}
+func loadTemplates() (map[string]*template.Template, error) {
+	names, err := fs.Glob(assets, "web/templates/pages/*.gohtml")
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string]*template.Template)
+	for _, name := range names {
+		page := strings.TrimSuffix(strings.TrimPrefix(name, "web/templates/pages/"), ".gohtml")
+		t, e := template.New("base").Funcs(funcs()).ParseFS(assets, "web/templates/base.gohtml", name)
+		if e != nil {
+			return nil, fmt.Errorf("template %s: %w", page, e)
+		}
+		result[page] = t
+	}
+	return result, nil
+}
+func staticHandler() http.Handler {
+	sub, err := fs.Sub(assets, "web/static")
+	if err != nil {
+		panic(err)
+	}
+	return http.FileServer(http.FS(sub))
+}

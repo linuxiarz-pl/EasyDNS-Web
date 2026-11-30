@@ -1,0 +1,12 @@
+# EasyDNS-Web: independent Go admin panel. No token values are stored here.
+EASYDNS_UI_LISTEN=127.0.0.1:8088
+# Option 1: local TCP EasyDNS API; reads its already-generated control.token
+EASYDNS_API_URL=http://127.0.0.1:9953
+EASYDNS_API_TOKEN_FILE=/etc/easydns/data/control.token
+# Option 2: uncomment to use the local control socket; this needs easydns group rights.
+# EASYDNS_API_SOCKET=/etc/easydns/data/control.sock
+EASYDNS_UI_PASSWORD_FILE=/etc/easydns-ui/panel.password
+EASYDNS_UI_SESSION_KEY_FILE=/etc/easydns-ui/session.key
+EASYDNS_UI_USERNAME=admin
+# Set to true only if users access the browser over HTTPS (e.g. behind a TLS proxy).
+EASYDNS_UI_COOKIE_SECURE=false
