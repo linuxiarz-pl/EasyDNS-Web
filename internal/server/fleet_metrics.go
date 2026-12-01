@@ -137,6 +137,14 @@ func (s *Server) fleetTelemetry(w http.ResponseWriter, r *http.Request, mode str
 			continue
 		}
 		samples, errText, last := history.Snapshot()
+		if window.Span > telemetry.MaxHistory && s.historyDB != nil {
+			var err error
+			samples, err = history.Since(window.From)
+			if err != nil {
+				samples = nil
+				errText = "Cannot read persistent metrics: " + err.Error()
+			}
+		}
 		nodes = append(nodes, telemetry.FleetNode{
 			ID: n.ID, Name: n.Name, Role: n.Role,
 			Samples: samples, Error: errText, LastPoll: last,
@@ -146,7 +154,7 @@ func (s *Server) fleetTelemetry(w http.ResponseWriter, r *http.Request, mode str
 		"mode": mode, "nodes": nodes, "total": len(all),
 		"intervalSeconds": 15,
 		"range":           window.Range, "step": window.Step, "stepSeconds": window.StepSeconds,
-		"from": window.From, "to": window.To, "retentionHours": 24,
+		"from": window.From, "to": window.To, "retentionHours": s.retentionDays * 24, "persistent": s.historyDB != nil,
 	}
 	if mode == "aggregate" {
 		// Aggregate raw aligned samples first; independently downsampling each

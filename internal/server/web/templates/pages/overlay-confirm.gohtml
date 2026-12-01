@@ -1,0 +1,11 @@
+{{define "content"}}
+<div class="confirmation-box"><section class="panel danger-panel"><div class="panel-head"><div><h2>Confirm deletion</h2><p>{{if eq .Data.Action "upstream"}}API-managed upstream{{else if eq .Data.Action "rule"}}API-managed block rule{{else if eq .Data.Action "acl"}}API-managed ACL{{else}}API-managed view{{end}}</p></div></div><div class="panel-body">
+  <p>This action removes the resource from EasyDNS API configuration and hot-reloads DNS. File-owned resources cannot be deleted here.</p>
+  <div class="target-summary mono">{{if eq .Data.Action "upstream"}}{{selectval .Data.Form "address"}}{{else}}{{selectval .Data.Form "name"}}{{end}}</div>
+  <form method="post" action="{{if eq .Data.Action "upstream"}}/upstreams/{{selectval .Data.Form "id"}}/delete{{else if eq .Data.Action "rule"}}/blocklists/rules/{{selectval .Data.Form "id"}}/delete{{else if eq .Data.Action "acl"}}/acl/{{selectval .Data.Form "id"}}/delete{{else}}/views/{{selectval .Data.Form "id"}}/delete{{end}}">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <div class="field-row"><label class="field-label" for="confirmDelete">Type the exact value above to confirm <span class="required">*</span></label><input class="field mono" id="confirmDelete" name="confirm" required autocomplete="off"></div>
+    <div class="form-actions"><a class="btn-ui" href="{{if eq .Data.Action "upstream"}}/upstreams{{else if eq .Data.Action "rule"}}/blocklists{{else if eq .Data.Action "acl"}}/acl{{else}}/views{{end}}">Cancel</a><button type="submit" class="btn-ui btn-danger-ui">Delete</button></div>
+  </form>
+</div></section></div>
+{{end}}

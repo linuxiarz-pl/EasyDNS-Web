@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/easydns"
+	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/multiserver"
 )
 
 func (s *Server) query(w http.ResponseWriter, r *http.Request) {
@@ -108,11 +109,11 @@ func (s *Server) policiesReadOnly(w http.ResponseWriter, r *http.Request, which 
 	title, subtitle := map[string]string{"views": "Views", "acl": "Access control lists", "rate": "Rate limiting"}[which], ""
 	switch which {
 	case "views":
-		subtitle = "Split-horizon view configuration (read-only REST)."
+		subtitle = "Split-horizon view configuration; API-owned views can be edited."
 	case "acl":
-		subtitle = "Named ACLs and allowed clients (read-only REST)."
+		subtitle = "Named ACLs and allowed clients; API-owned ACLs can be edited."
 	case "rate":
-		subtitle = "DNS response rate limiting configuration (read-only REST)."
+		subtitle = "DNS response rate limiting configuration with API overrides."
 	}
 	d.Tab = which
 	if which == "rate" {
@@ -127,6 +128,16 @@ func (s *Server) blocklists(w http.ResponseWriter, r *http.Request) {
 	d := PageData{}
 	if e := s.get(r.Context(), "/api/v1/blocklists", &d.Blocklists); e != nil {
 		d.Error = e.Error()
+	}
+	var rules struct {
+		Items []easydns.BlockRule `json:"items"`
+	}
+	if e := s.get(r.Context(), "/api/v1/blocklists/rules", &rules); e != nil {
+		if d.Error == "" {
+			d.Error = "API-managed block rules: " + e.Error()
+		}
+	} else {
+		d.BlockRules = rules.Items
 	}
 	s.render(w, r, "blocklists", "Blocklists", "Configured feeds, load state and aggregate rule count.", "blocklists", "RESOLUTION / BLOCKLISTS", d)
 }
@@ -190,7 +201,7 @@ func (s *Server) cacheFlush(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "cache", "Cache", "Resolver cache counters and invalidation.", "cache", "MONITORING / CACHE", d)
 }
 func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
-	d := PageData{MetricsMode: s.metricsMode(w, r)}
+	d := PageData{MetricsMode: s.metricsMode(w, r), RetentionDays: s.retentionDays}
 	if d.MetricsMode == "single" {
 		if e := s.get(r.Context(), "/api/v1/stats", &d.Stats); e != nil {
 			d.Error = e.Error()
@@ -220,9 +231,30 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request) {
 		Items []easydns.AuditItem `json:"items"`
 	}
 	if e := s.get(r.Context(), "/api/v1/audit?n="+strconv.Itoa(n), &res); e != nil {
-		d.Error = e.Error()
+		d.Error = e.Error() + "; saved events remain available"
 	} else {
 		d.Audit = res.Items
+	}
+	if s.historyDB != nil {
+		key := multiserver.StorageID(s.selectedNode)
+		archived := d.Error != "" // allow a persisted fallback when live audit is unavailable
+		if e := s.archiveAudit(key, res.Items); e != nil {
+			if d.Error == "" {
+				d.Error = "Cannot archive audit: " + e.Error()
+			}
+		} else {
+			archived = true
+		}
+		if saved, e := s.storedAudit(key); e != nil {
+			if d.Error == "" {
+				d.Error = "Cannot read audit archive: " + e.Error()
+			}
+		} else if archived {
+			if len(saved) > n {
+				saved = saved[:n]
+			}
+			d.Audit = saved
+		}
 	}
 	s.render(w, r, "audit", "Audit log", "Management actions recorded by EasyDNS. Not DNS query history.", "audit", "MONITORING / AUDIT", d)
 }
@@ -257,9 +289,16 @@ func (s *Server) reload(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("confirm") != "RELOAD" {
 		d.Error = "Type RELOAD to confirm."
 	} else {
-		var res any
+		var res struct {
+			RestartRequired []string `json:"restart_required"`
+			ZoneErrors      []string `json:"zone_errors"`
+		}
 		if e := s.api.Write(r.Context(), "POST", "/api/v1/config/reload", nil, "", &res); e != nil {
 			d.Error = e.Error()
+		} else if len(res.RestartRequired) > 0 || len(res.ZoneErrors) > 0 {
+			d.ReloadRequired = res.RestartRequired
+			d.ReloadZoneErrors = res.ZoneErrors
+			d.Error = "Reload completed with warnings. Some changes are not active; see details below."
 		} else {
 			redirect(w, r, "/configuration?notice=reloaded")
 			return

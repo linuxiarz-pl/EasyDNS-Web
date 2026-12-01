@@ -1,0 +1,33 @@
+{{define "content"}}
+<div class="form-layout"><section class="panel"><div class="panel-head"><div><h2>Transfer and zone settings</h2><p>{{.Data.Zone.Name}}</p></div></div>
+{{if .Data.Zone.APIManaged}}
+  <form method="post" action="{{.Data.ZoneURL}}/settings" class="form-body">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <input type="hidden" name="settings_etag" value="{{.Data.ETag}}">
+    <div class="field-row"><label class="field-label" for="zoneACL">Transfer ACL</label><textarea class="field mono" name="transfer_acl" id="zoneACL" rows="3">{{selectval .Data.Form "transfer_acl"}}</textarea><small>IP addresses, CIDRs or ACL references allowed to request AXFR/IXFR from this zone.</small></div>
+    {{if .Data.Zone.IsSecondary}}
+      <div class="field-row"><label class="field-label" for="primaries">Primary DNS servers <span class="required">*</span></label><textarea class="field mono" id="primaries" name="primaries" required rows="3">{{selectval .Data.Form "primaries"}}</textarea><small>IP:port, one per line.</small></div>
+      <div class="field-row"><label class="field-label" for="allowNotify">Allowed NOTIFY clients</label><textarea class="field mono" id="allowNotify" name="allow_notify" rows="3">{{selectval .Data.Form "allow_notify"}}</textarea></div>
+      <div class="field-row"><h3>Outgoing AXFR/IXFR settings</h3><p class="muted">These options configure how this Secondary requests zone transfers from its Primary.</p></div>
+      <div class="form-columns"><div class="field-row"><label class="field-label" for="transferPrefer">Preferred transfer</label><select class="field" id="transferPrefer" name="transfer_prefer"><option value="ixfr" {{if eq (selectval .Data.Form "transfer_prefer") "ixfr"}}selected{{end}}>IXFR (incremental)</option><option value="axfr" {{if eq (selectval .Data.Form "transfer_prefer") "axfr"}}selected{{end}}>AXFR (full)</option></select></div>
+      <div class="field-row"><label class="field-label" for="transferMax">Maximum transfer records</label><input id="transferMax" class="field mono" type="number" min="1" max="10000000" required name="transfer_max_records" value="{{selectval .Data.Form "transfer_max_records"}}"></div></div>
+      <div class="form-columns"><div class="field-row"><label class="field-label" for="transferTimeout">Transfer timeout</label><input id="transferTimeout" class="field mono" required name="transfer_timeout" value="{{selectval .Data.Form "transfer_timeout"}}" placeholder="120s"><small>Examples: 30s, 2m, 1h.</small></div>
+      <div class="field-row"><label class="field-label" for="clientTsig">Outgoing transfer TSIG key name</label><input id="clientTsig" class="field mono" name="transfer_client_tsig_key" value="{{selectval .Data.Form "transfer_client_tsig_key"}}"><small>An existing named key used to sign SOA/IXFR/AXFR requests. No secret is exposed.</small></div></div>
+      <label class="preference-label" for="transferFallback"><input type="checkbox" id="transferFallback" name="transfer_fallback_axfr" value="on" {{if eq (selectval .Data.Form "transfer_fallback_axfr") "on"}}checked{{end}}> Fall back to AXFR if IXFR cannot be completed</label>
+    {{else}}
+      <div class="field-row"><label class="field-label" for="notifyTargets">NOTIFY targets</label><textarea class="field mono" id="notifyTargets" name="notify" rows="3">{{selectval .Data.Form "notify"}}</textarea><small>IP:port, one per line.</small></div>
+      <div class="form-columns"><div class="field-row"><label class="field-label" for="journalSize">IXFR journal size</label><input id="journalSize" class="field mono" type="number" min="0" max="100000" required name="journal_size" value="{{selectval .Data.Form "journal_size"}}"><small>Maximum journal entries retained; 0 disables history.</small></div>
+      <div class="field-row"><label class="field-label" for="transferTsig">Incoming transfer TSIG key name</label><input id="transferTsig" class="field mono" type="text" name="transfer_tsig_key" value="{{selectval .Data.Form "transfer_tsig_key"}}"><small>Only names of already configured keys. Require this key on incoming AXFR/IXFR requests.</small></div></div>
+      <div class="field-row"><h3>Authenticated RFC 2136 dynamic updates</h3><p class="muted">Leave update keys empty to refuse dynamic updates. The API does not create or distribute TSIG secrets.</p></div>
+      <div class="field-row"><label class="field-label" for="updateKeys">Authorized update TSIG key names</label><textarea class="field mono" id="updateKeys" name="update_keys" rows="3" placeholder="ddns-key">{{selectval .Data.Form "update_keys"}}</textarea><small>Existing named TSIG keys authorized to update this Primary zone.</small></div>
+      <div class="field-row"><label class="field-label" for="updateACL">Optional update source restrictions</label><textarea class="field mono" id="updateACL" name="update_acl" rows="3" placeholder="192.0.2.0/24">{{selectval .Data.Form "update_acl"}}</textarea><small>IP addresses or CIDRs; only allowed when update TSIG keys are configured. Unsigned updates cannot be enabled through this form.</small></div>
+    {{end}}
+    <div class="field-row"><label class="field-label" for="views">Zone visibility (views)</label><textarea class="field mono" id="views" name="views" rows="3">{{selectval .Data.Form "views"}}</textarea><small>Names of existing views, one per line; blank means all views.</small></div>
+    {{if .Data.Zone.IsPrimary}}<div class="field-row"><label class="field-label" for="notifyTsig">Outgoing NOTIFY TSIG key name</label><input id="notifyTsig" class="field mono" type="text" name="notify_tsig_key" value="{{selectval .Data.Form "notify_tsig_key"}}"></div>{{end}}
+    <div class="form-actions"><a class="btn-ui" href="{{.Data.ZoneURL}}/operations">Cancel</a><button type="submit" class="btn-ui btn-primary-ui">Save zone settings</button></div>
+  </form>
+{{else}}
+  <div class="panel-body"><div class="notice-inline"><strong>Configuration-file owned.</strong> This zone is defined outside the API overlay. Edit its source configuration and then reload EasyDNS; the panel does not overwrite that file.</div><a class="btn-ui" href="{{.Data.ZoneURL}}/operations">Back to zone operations</a></div>
+{{end}}
+</section><aside class="panel guide"><div class="panel-head"><h2>Safety</h2></div><div class="panel-body"><p>Only API-created zone definitions are mutable. EasyDNS validates the resulting settings and hot-reloads the service. An invalid update is rolled back on disk.</p><p>All TSIG fields reference existing keys only; the secret material never enters the browser.</p><p>Changing primary endpoints or transfer permissions here does not change remote servers.</p></div></aside></div>
+{{end}}

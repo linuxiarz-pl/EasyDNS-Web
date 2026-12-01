@@ -26,7 +26,7 @@
     cacheEvictions:{series:[['cacheEvictionsRate','Evictions','amber']],splitKey:'cacheEvictionsRate',unit:'/s'},
     errorRate:{series:[['errorRate','SERVFAIL + REFUSED','red']],splitKey:'errorRate',unit:'%'}
   };
-  const RANGE_MS = {'15m':900000,'1h':3600000,'6h':21600000,'12h':43200000,'24h':86400000};
+  const RANGE_MS = {'15m':900000,'1h':3600000,'6h':21600000,'12h':43200000,'24h':86400000,'7d':604800000,'30d':2592000000};
   const container = document.querySelector('[data-metrics-mode]');
   const mode = container?.dataset.metricsMode || 'single';
   const canvases = [...document.querySelectorAll('canvas[data-dns-chart]')];
@@ -124,6 +124,7 @@
   function timeLabel(milliseconds,range) {
     const remaining = Math.max(0,Math.round((1-range)*milliseconds/60000));
     if (remaining===0) return 'now';
+    if (remaining>=2880) return `−${Math.round(remaining/1440)}d`;
     if (remaining>=60) return `−${Math.round(remaining/60)}h`;
     return `−${remaining}m`;
   }
@@ -165,7 +166,7 @@
       ctx.font='11px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle=PALETTE.muted;
       ctx.fillText('No measured samples in this time range',width/2,height/2-5);
       ctx.font='10px ui-monospace,Consolas,monospace';
-      ctx.fillText('History starts when the panel begins polling',width/2,height/2+12);
+      ctx.fillText('No archived measurements for this period',width/2,height/2+12);
       return;
     }
     const maxGap=Math.max(37000,(info.data.stepSeconds||15)*2500);
@@ -225,7 +226,7 @@
     note.className='chart-sampling-note';
     const num=series.length?Math.max(...series.map(s=>s.points.length)):0;
     const sec=info?.data.stepSeconds || 15;
-    note.textContent=`${num} measured points · ${sec<60?`${sec}s`:`${sec/60}min`} buckets${info?.data.error?' · API poll failed':''}`;
+    note.textContent=`${num} measured points · ${sec<60?`${sec}s`:sec<3600?`${sec/60}min`:`${sec/3600}h`} buckets${info?.data.error?' · API poll failed':''}`;
     foot.append(note);
   }
   async function poll() {

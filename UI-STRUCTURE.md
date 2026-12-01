@@ -81,7 +81,7 @@ An explicit TOML `enabled` flag or `EASYDNS_UI_MULTISERVER` overrides an older s
 - **Add record:** `name`, `type`, `ttl` and `data` are required. SOA record CRUD is intentionally disabled. The panel sends the current `If-Match` serial and handles 412 conflicts.
 - **Edit record:** the API lacks GET-by-ID; the panel finds the record within the paginated list, then displays form values. Invalid or stale values receive validation feedback.
 - **Delete record:** displays record identity and requires confirmation; sends If-Match to avoid silent conflict.
-- **Replace zone:** the operator supplies a complete new zone file. No prefilled original content is fabricated. Explicit `REPLACE` confirmation, with 412/422 error handling.
+- **Replace zone:** the editor loads the current normalized editable snapshot with the matching serial ETag; the operator can change any records including SOA parameters. Signed Primaries use unsigned editable source. Confirm with `REPLACE`; a 412 conflict or 422 parse error preserves the submitted text. A no-op is reported separately from a saved edit. Both the patched Rust server and patched Go panel are required for reliable persistence.
 - **Delete zone:** the operator enters the exact zone name; native API may return 409 for config-file zones.
 - **NOTIFY / Sync:** appear only where the selected zone actually supports them. They use native per-zone POST operations and do not imply guaranteed delivery/replication.
 - **DNS lookup:** GET query for a name/type; returns `rcode`, answers, authority and timing. Not a DNS query-history service.
@@ -98,7 +98,7 @@ An explicit TOML `enabled` flag or `EASYDNS_UI_MULTISERVER` overrides an older s
 
 The panel reports EasyDNS `error.message` without exposing bearer tokens. ETag conflicts show a dedicated 412 state. Destructive actions use dedicated confirmation pages or explicit phrases. Unavailable servers show degraded/offline probes and do not block other nodes.
 
-The Go service samples `/api/v1/stats` every 15 seconds for each enabled node, keeping at most 1,440 samples per server (up to six hours in RAM). The authenticated internal `GET /ui/telemetry` serves the selected node in Single mode or multiple per-node histories / aligned aggregate rates in Split and Aggregate modes (`?mode=split|aggregate`). Graphs do not fabricate values when a server is unavailable. Resetting native counters after a server restart is handled without negative QPS.
+The Go service samples `/api/v1/stats` every 15 seconds for each enabled node, keeping up to 24 hours of recent samples per server in RAM and 30 days by default in the persistent binary state database. The authenticated internal `GET /ui/telemetry` serves the selected node in Single mode or multiple per-node histories / aligned aggregate rates in Split and Aggregate modes (`?mode=split|aggregate`). Graphs do not fabricate values when a server is unavailable. Resetting native counters after a server restart is handled without negative QPS.
 
 OLED design uses compact tables, small outline buttons, fine separators and no gradients. Responsive breakpoints: 1570, 1130, 820 and 540 px; fleet topology stacks vertically at narrower widths. `Server status` shows **Health, Readiness, Mode, Uptime and Version** together on one desktop row.
 

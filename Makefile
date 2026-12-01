@@ -1,5 +1,5 @@
 GO ?= go
-VERSION ?= 0.1.2-1
+VERSION ?= 0.1.4
 GOARCH ?= amd64
 ARCH ?= all
 .PHONY: test vet build deb docker-deb clean

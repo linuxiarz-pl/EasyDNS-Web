@@ -1,0 +1,18 @@
+{{define "content"}}
+<div class="notice-inline mb-3">Results apply only to the selected EasyDNS server. The matrix checks methods advertised by native <code>/api/v1/openapi.json</code>; it does not execute writes or guarantee that the current credential may use them. Primary/Secondary DNS transfer permissions must be checked on each server separately.</div>
+<section class="panel">
+  <div class="panel-head"><div><h2>API contract coverage</h2><p>EasyDNS {{if .Data.APIVersion}}{{.Data.APIVersion}}{{else}}version unknown{{end}}</p></div>{{if .Data.APIExpected}}<span class="tag {{if eq .Data.APIAdvertised .Data.APIExpected}}green{{else}}muted-tag{{end}}">{{.Data.APIAdvertised}} / {{.Data.APIExpected}} methods</span>{{end}}</div>
+  {{if .Data.APIError}}<div class="notice danger" role="alert">{{.Data.APIError}}</div>{{else}}
+  <div class="table-scroll"><table class="data-table"><thead><tr><th>AREA</th><th>WORKFLOW</th><th>METHOD</th><th>ENDPOINT</th><th>CONTRACT</th></tr></thead><tbody>
+  {{range .Data.APIDiagnostics}}<tr><td>{{.Area}}</td><td>{{.Name}}</td><td class="mono">{{.Method}}</td><td class="mono">/api/v1{{.Path}}</td><td>{{if .Supported}}<span class="tag green">Advertised</span>{{else}}<span class="tag muted-tag">Missing</span>{{end}}</td></tr>{{end}}
+  </tbody></table></div>{{end}}
+</section>
+<section class="panel mt-panel">
+  <div class="panel-head"><div><h2>Configuration preflight</h2><p>Read-only schema and configuration checks. No reload is performed.</p></div>{{if .Data.Preflight}}<span class="tag {{if .Data.Preflight.Valid}}green{{else}}muted-tag{{end}}">{{if .Data.Preflight.Valid}}No errors{{else}}Errors found{{end}}</span>{{end}}</div>
+  {{if .Data.PreflightError}}<div class="panel-body"><div class="notice-inline">{{.Data.PreflightError}}. Upgrade the Rust server to 0.1.7 to use the preflight API.</div></div>{{else if .Data.Preflight}}
+  <div class="panel-body"><div class="data-row"><span>Errors</span><strong>{{.Data.Preflight.Errors}}</strong></div><div class="data-row"><span>Warnings</span><strong>{{.Data.Preflight.Warnings}}</strong></div><p class="muted">A successful preflight is not a guarantee of runtime reload success. EasyDNS still validates and rolls back an unsuccessful reload.</p></div>
+  {{if .Data.Preflight.Issues}}<div class="table-scroll"><table class="data-table"><thead><tr><th>SEVERITY</th><th>FIELD</th><th>DETAIL</th></tr></thead><tbody>{{range .Data.Preflight.Issues}}<tr><td>{{.Severity}}</td><td class="mono">{{.Path}}</td><td>{{.Message}}</td></tr>{{end}}</tbody></table></div>{{end}}
+  {{end}}
+</section>
+<div class="section-actions"><a class="btn-ui" href="/configuration">Back to configuration</a><a class="btn-ui" href="/status">Server status</a><a class="btn-ui" href="/audit">Audit log</a></div>
+{{end}}

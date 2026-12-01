@@ -96,6 +96,11 @@ func TestModePreferenceAndExistingSingleServerUI(t *testing.T) {
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/configuration?notice=server-inventory-disabled#multi-server-preference" {
 		t.Fatalf("disabled inventory must link to configuration: %d %s", w.Code, w.Header().Get("Location"))
 	}
+	if s.historyDB != nil {
+		if err := s.historyDB.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	s2 := panelWithNodes(t, backend.URL, state)
 	if s2.nodes.Enabled() {
 		t.Fatal("disabled setting did not persist after restart")

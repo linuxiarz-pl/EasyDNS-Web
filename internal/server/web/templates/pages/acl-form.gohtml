@@ -1,0 +1,8 @@
+{{define "content"}}
+<div class="form-layout"><section class="panel"><div class="panel-head"><div><h2>{{if eq .Data.Action "edit"}}Edit named ACL{{else}}Create named ACL{{end}}</h2><p>API-managed named IP and network match list.</p></div></div>
+<form method="post" action="/acl" class="form-body"><input type="hidden" name="_csrf" value="{{.CSRF}}">
+<div class="field-row"><label class="field-label" for="aclName">ACL name <span class="required">*</span></label><input id="aclName" class="field mono" type="text" name="name" required {{if eq .Data.Action "edit"}}readonly{{end}} value="{{selectval .Data.Form "name"}}" placeholder="trusted-nets"></div>
+<div class="field-row"><label class="field-label" for="aclClients">IP addresses, CIDRs or ACL references</label><textarea id="aclClients" class="field mono" name="clients" rows="8" placeholder="192.0.2.0/24&#10;2001:db8::/32">{{selectval .Data.Form "clients"}}</textarea><small>One entry per line; references use acl:name. EasyDNS validates the references.</small></div>
+<div class="form-actions"><a class="btn-ui" href="/acl">Cancel</a><button class="btn-ui btn-primary-ui" type="submit">Save ACL</button></div>
+</form></section><aside class="panel guide"><div class="panel-head"><h2>Ownership</h2></div><div class="panel-body"><p>Existing ACLs defined in configuration files are read-only. This form adds or edits ACLs owned by the API overlay.</p></div></aside></div>
+{{end}}

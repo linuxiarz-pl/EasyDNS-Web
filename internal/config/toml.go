@@ -200,6 +200,15 @@ func assignTOML(c *Config, section string, index int, key, value, kind string) e
 				return err
 			}
 			c.SessionKeyFile = value
+		case "retention_days":
+			if err := require("integer"); err != nil {
+				return err
+			}
+			n, err := strconv.Atoi(value)
+			if err != nil || n < 1 || n > 365 {
+				return fmt.Errorf("retention_days must be 1..365")
+			}
+			c.RetentionDays = n
 		case "nodes_dir":
 			if err := require("string"); err != nil {
 				return err

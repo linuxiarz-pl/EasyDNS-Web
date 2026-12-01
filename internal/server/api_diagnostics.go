@@ -1,0 +1,92 @@
+package server
+
+import (
+	"net/http"
+	"strings"
+
+	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/easydns"
+)
+
+// APICheck is a method advertised by the selected EasyDNS instance.
+// A positive result is contract discovery, NOT a live execution or auth test.
+type APICheck struct {
+	Area, Name, Method, Path string
+	Supported                bool
+}
+
+// Deliberately explicit: do not infer DNS/cluster features from GUI routes or
+// fabricate endpoint availability. /openapi.json is the native contract.
+var requiredAPIChecks = []APICheck{
+	{Area: "Status", Name: "Service health", Method: "GET", Path: "/health"},
+	{Area: "Status", Name: "Service state", Method: "GET", Path: "/status"},
+	{Area: "Status", Name: "DNS counters", Method: "GET", Path: "/stats"},
+	{Area: "Zones", Name: "List zones", Method: "GET", Path: "/zones"},
+	{Area: "Zones", Name: "Create Primary / Secondary", Method: "POST", Path: "/zones"},
+	{Area: "Zones", Name: "Zone details / ownership", Method: "GET", Path: "/zones/{zone}"},
+	{Area: "Zones", Name: "Modify zone settings", Method: "PUT", Path: "/zones/{zone}/settings"},
+	{Area: "Zones", Name: "Export zone snapshot", Method: "GET", Path: "/zones/{zone}/file"},
+	{Area: "Zones", Name: "Replace zone", Method: "PUT", Path: "/zones/{zone}"},
+	{Area: "Zones", Name: "Remove zone", Method: "DELETE", Path: "/zones/{zone}"},
+	{Area: "Records", Name: "List records", Method: "GET", Path: "/zones/{zone}/records"},
+	{Area: "Records", Name: "Create record", Method: "POST", Path: "/zones/{zone}/records"},
+	{Area: "Records", Name: "Read record by ID", Method: "GET", Path: "/zones/{zone}/records/{id}"},
+	{Area: "Records", Name: "Modify record", Method: "PUT", Path: "/zones/{zone}/records/{id}"},
+	{Area: "Records", Name: "Delete record", Method: "DELETE", Path: "/zones/{zone}/records/{id}"},
+	{Area: "Transfers", Name: "Synchronize Secondary", Method: "POST", Path: "/zones/{zone}/sync"},
+	{Area: "Transfers", Name: "Send NOTIFY", Method: "POST", Path: "/zones/{zone}/notify"},
+	{Area: "Transfers", Name: "Transfer history", Method: "GET", Path: "/zones/{zone}/transfers"},
+	{Area: "Resolver", Name: "Query diagnostics", Method: "GET", Path: "/query"},
+	{Area: "Resolver", Name: "Cache statistics", Method: "GET", Path: "/cache"},
+	{Area: "Resolver", Name: "Cache control", Method: "DELETE", Path: "/cache"},
+	{Area: "Resolver", Name: "List upstreams", Method: "GET", Path: "/upstreams"},
+	{Area: "Resolver", Name: "Create upstream", Method: "POST", Path: "/upstreams"},
+	{Area: "Resolver", Name: "Edit upstream", Method: "PUT", Path: "/upstreams/{id}"},
+	{Area: "Resolver", Name: "Delete upstream", Method: "DELETE", Path: "/upstreams/{id}"},
+	{Area: "Policies", Name: "Read policy", Method: "GET", Path: "/policies"},
+	{Area: "Policies", Name: "Edit policy", Method: "PUT", Path: "/policies"},
+	{Area: "Policies", Name: "Create/update named ACL", Method: "PUT", Path: "/policies/acls/{name}"},
+	{Area: "Policies", Name: "Remove named ACL", Method: "DELETE", Path: "/policies/acls/{name}"},
+	{Area: "Policies", Name: "Create/update DNS view", Method: "PUT", Path: "/policies/views/{name}"},
+	{Area: "Policies", Name: "Remove DNS view", Method: "DELETE", Path: "/policies/views/{name}"},
+	{Area: "Policies", Name: "Set rate limits", Method: "PUT", Path: "/policies/rate-limit"},
+	{Area: "Policies", Name: "Reset rate limits", Method: "DELETE", Path: "/policies/rate-limit"},
+	{Area: "Policies", Name: "Blocklist overview", Method: "GET", Path: "/blocklists"},
+	{Area: "Policies", Name: "Create blocklist rule", Method: "POST", Path: "/blocklists"},
+	{Area: "Policies", Name: "Blocklist rules", Method: "GET", Path: "/blocklists/rules"},
+	{Area: "Policies", Name: "Modify blocklist rule", Method: "PUT", Path: "/blocklists/rules/{id}"},
+	{Area: "Policies", Name: "Remove blocklist rule", Method: "DELETE", Path: "/blocklists/rules/{id}"},
+	{Area: "Operations", Name: "Audit events", Method: "GET", Path: "/audit"},
+	{Area: "Operations", Name: "Reload configuration", Method: "POST", Path: "/config/reload"},
+	{Area: "Operations", Name: "Configuration preflight", Method: "GET", Path: "/config/check"},
+}
+
+func (s *Server) apiDiagnostics(w http.ResponseWriter, r *http.Request) {
+	d := PageData{}
+	var spec struct {
+		Info struct {
+			Version string `json:"version"`
+		} `json:"info"`
+		Paths map[string]map[string]any `json:"paths"`
+	}
+	if err := s.get(r.Context(), "/api/v1/openapi.json", &spec); err != nil {
+		d.APIError = "Cannot read native API contract: " + err.Error()
+	} else {
+		d.APIVersion = strings.TrimSpace(spec.Info.Version)
+		d.APIExpected = len(requiredAPIChecks)
+		for _, requirement := range requiredAPIChecks {
+			check := requirement
+			_, check.Supported = spec.Paths["/api/v1"+check.Path][strings.ToLower(check.Method)]
+			if check.Supported {
+				d.APIAdvertised++
+			}
+			d.APIDiagnostics = append(d.APIDiagnostics, check)
+		}
+	}
+	var preflight easydns.ConfigPreflight
+	if err := s.get(r.Context(), "/api/v1/config/check", &preflight); err != nil {
+		d.PreflightError = "Configuration preflight unavailable: " + err.Error()
+	} else {
+		d.Preflight = &preflight
+	}
+	s.render(w, r, "api-diagnostics", "API diagnostics", "Inspect the selected server's advertised REST contract and check its on-disk configuration without reloading.", "configuration", "SYSTEM / CONFIGURATION / API DIAGNOSTICS", d)
+}

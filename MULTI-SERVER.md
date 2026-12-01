@@ -57,7 +57,7 @@ When at least two servers are registered and Multi-server management is enabled,
 
 The selected mode is remembered in a browser cookie and can be changed by clicking the three mode tabs (no JavaScript needed for the mode links). The **active-server selector** remains independent and controls DNS management pages and the Metrics **Single** mode only. In Aggregate/Split a **FLEET METRICS** scope strip replaces the single-node context line so the data's origin is unambiguous.
 
-Only the existing `GET /api/v1/stats` endpoint is used. The Go panel polls each enabled server every 15 seconds and stores up to 1,440 real observations (six hours) **per node in RAM**. The authenticated panel-only `GET /ui/telemetry?mode=aggregate|split` provides chart data; it is not an EasyDNS endpoint. On startup/restart, the panel has no historical samples until it has collected new readings.
+Only the existing `GET /api/v1/stats` endpoint is used for metrics. The Go panel polls each enabled server every 15 seconds, keeps the newest 24 hours in RAM and **persists actual measurements in its own binary KV store for 30 days by default**. The authenticated panel-only `GET /ui/telemetry?mode=aggregate|split` provides chart data; it is not an EasyDNS endpoint. Previous measured samples reload after panel restart, provided its state directory persists; missing intervals remain gaps.
 
 **Aggregation rules:**
 
@@ -107,7 +107,7 @@ Make sure the remote HTTPS endpoint or tunnel cannot be reached by untrusted cli
 
 The Debian installer provisions the private state directory for user `easydns-ui` (0700). An explicit TOML `[multiserver].enabled` setting takes precedence over saved preferences, and an explicitly set `EASYDNS_UI_MULTISERVER` environment value overrides TOML. The UI toggle is not rendered and its POST handler refuses changes when either source sets enabled. The default is disabled. Updates preserve private state; package purge removes panel-owned registry files and tokens.
 
-Health checks are performed when the Servers page is visited. The Go process also samples each enabled server's `/stats` counters every 15 seconds and maintains up to 1,440 RAM samples per server; disabled mode stops remote polling. No external database is required.
+Health checks are performed when the Servers page is visited. The Go process also samples each enabled server's `/stats` counters every 15 seconds and maintains up to 24 hours of recent RAM samples per server, with 30 days of measured samples on disk; disabled mode stops remote polling. No external database server is required.
 
 ## Limitations and operational guidance
 

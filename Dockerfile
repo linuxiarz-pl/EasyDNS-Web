@@ -6,7 +6,7 @@ COPY go.mod ./
 COPY cmd ./cmd
 COPY internal ./internal
 ARG BUILD_ID=""
-ARG VERSION="0.1.2-1"
+ARG VERSION="0.1.4"
 ENV CGO_ENABLED=0 GOOS=linux GOPROXY=off GOTOOLCHAIN=local
 RUN set -eu; \
     if [ -z "$BUILD_ID" ]; then BUILD_ID="$(date -u +%Y%m%dT%H%M%S)-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"; fi; \

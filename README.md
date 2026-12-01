@@ -7,17 +7,34 @@ A standalone, self-contained Go administration panel for the EasyDNS Rust DNS se
 ## Features
 
 - Overview, zones, primary-zone creation/import, record CRUD, zone transfers, secondary synchronization, DNS NOTIFY and DNSSEC status.
-- DNS lookup, upstreams, policies, read-only views/ACL/rate limits, blocklists, cache, sampled metrics, audit, server status and configuration reload.
+- DNS lookup, upstreams, policies, editable API-owned views/ACL/rate limits, blocklists, cache, sampled metrics, audit, server status and configuration reload.
 - **Optional multi-server management**: one central panel for a local EasyDNS installation plus remote installations (for example one Primary and two Secondary DNS servers).
 - Server topology with per-server health, actual DNS role counts, automatic active-server selection and read-only zone serial comparison.
 - **Metrics: Aggregate / Split / Single** in multi-server mode, with time-range and downsampling controls globally and per chart. Additive QPS rates and counters can be combined, cache ratios are weighted, and latency percentiles remain per-server. No synthetic history or new EasyDNS API endpoints.
 - **Single-server mode by default**. Enable Multi-server using `config.toml` (Debian), `.env` (Compose), or the Configuration toggle only when neither source explicitly sets the mode.
-- Overview and Metrics 0.1.2: 15-minute, 1-, 6-, 12- and 24-hour ranges, Auto/15s/30s/1m/5m/15m/1h server-side downsampling; chart-specific overrides, hover details and real sample CSV export.
+- Overview and Metrics: 15-minute, 1-, 6-, 12-, 24-hour, **7-day and 30-day** ranges, Auto/15s/30s/1m/5m/15m/1h server-side downsampling; chart-specific overrides, hover details and measured sample CSV export.
 - 15 measured chart types from existing `/api/v1/stats` fields (DNS throughput, sources, result codes, cache, latency, policy, rate limiting, errors); no Prometheus/Grafana scraping or fictitious host CPU data.
-- Sampling in Go panel RAM every 15 seconds, up to 24 hours (resets on panel restart and starts empty); gaps and counter resets stay missing, including fleet aggregates.
-- Secure administrator login, session/CSRF protection, safe confirmations and ETag/If-Match concurrency handling for DNS record changes.
+- Durable binary key/value history: actual 15-second samples retained **30 days by default**, most recent 24 hours cached in RAM, restored across panel restarts; gaps and counter resets remain missing, including fleet aggregates.
+- Secure administrator login, session/CSRF protection, safe confirmations and separate ETag/If-Match concurrency handling for DNS record and zone settings changes.
+- Additional zone settings: Secondary AXFR/IXFR parameters and outgoing TSIG; Primary IXFR journal size and TSIG-authenticated RFC 2136 updates (key references only).
+- Configuration → API diagnostics: compare the selected EasyDNS server OpenAPI contract to panel workflows and run read-only on-disk configuration validation.
+- Persistent zone-transfer and audit-log history (default 30-day retention); background archival; structured DNSSEC key, NSEC3 and DS views; uniform Primary/Secondary action buttons.
 
-The panel never invents REST endpoints or server-side capabilities. In particular, the optional “topology” is a **management view**, not a distributed cluster implementation. There is no automatic leader election, quorum, primary/secondary provisioning, DNS replication setup, or secret distribution. EasyDNS itself continues to handle native AXFR/IXFR and NOTIFY, configured on the respective DNS installations.
+The panel never invents REST endpoints or server-side capabilities. In particular, the optional “topology” is a **management view**, not a distributed cluster implementation. There is no automatic leader election, quorum, cross-server primary/secondary provisioning, DNS replication setup, or secret distribution. Individual primary and secondary zones can be created through the EasyDNS 0.1.7 API. EasyDNS itself continues to handle native AXFR/IXFR and NOTIFY, configured on the respective DNS installations.
+
+## API GAP and audited persistence (EasyDNS 0.1.7 + Web 0.1.4)
+
+Update the **Rust server to 0.1.7 first**, then deploy Web 0.1.4. From the panel you can now create Primary and Secondary zones, edit API-owned zone settings (primaries, transfer ACL, NOTIFY and key-name references), export the current loaded zone snapshot, and edit/remove API-owned upstreams, block rules, named ACLs and split-horizon views. DNS rate limits support a complete JSON override and a reset to configuration-file values. The panel continues to support record management and ETag concurrency checks. It also edits AXFR/IXFR client options, Primary IXFR journal/DDNS TSIG references, checks advertised API coverage and validates on-disk configuration without reload. Settings edits have their own ETag to detect conflicting administrator changes. Web 0.1.4 also preserves unsaved record edits on 412, renders rejected zone files and pending restarts after reload, and handles file-owned ACL/view collisions as HTTP 409. EasyDNS 0.1.7 persists and verifies Secondary transfers before reporting success, and commits signed zones only after successful signing/cache persistence.
+
+Only API-owned resources can be edited. File-defined objects are explicitly read-only, as are remote blocklist feeds. New Secondary zones do not automatically configure the remote Primary: that installation must authorize AXFR/IXFR separately. Exported zone content is a normalized DNS snapshot, not the original file with comments/includes. See [API-GAPS.md](API-GAPS.md) and [API-MAPPING.md](API-MAPPING.md).
+
+**Replace zone contents:** Deploy the corrected EasyDNS **0.1.7** server and EasyDNS Web **0.1.4** panel together. The editor loads the editable snapshot with its serial ETag. Changing SOA refresh/retry/expire/minimum/TTL, or regular records, now saves the full Primary zone source to disk. Leave the SOA serial unchanged to auto-increment it, or specify an explicitly newer serial. DNSSEC-signed zones export an unsigned editable snapshot and are re-signed on save. A 412 conflict or 422 validation error keeps entered text in the editor; unchanged content is no longer reported as a successful modification. Replacing a zone rewrites it in canonical form and removes original comments/includes. Back up custom zone files first.
+
+## Durable charts and event history
+
+The panel stores measured chart points and captured AXFR/IXFR / audit events in `/var/lib/easydns-ui/history.edkv`. No SQLite or external database is used. **Default retention is 30 days**, configurable with `[panel] retention_days = 30` or `EASYDNS_UI_RETENTION_DAYS=30` (1–365). Data survives process restarts when the state directory is persistent; Docker Compose uses a named volume by default. Charts support 7-day and 30-day periods, and event history is split by node/zone. The DNSSEC tab now parses status JSON into a readable key lifecycle, NSEC3 options and DS records.
+
+The panel captures EasyDNS audit and transfer events every two minutes while running. **Events absent from the source server’s bounded in-memory history cannot be reconstructed**, and measured chart data is not backfilled for outages. See [HISTORY-STORAGE.md](HISTORY-STORAGE.md) for storage mechanics, backup and recovery.
 
 ## Technology and visual style
 
@@ -38,8 +55,8 @@ With optional multi-server enabled, the server overview links directly to the **
 EasyDNS itself must already be installed and running. Install the matching EasyDNS Web package:
 
 ```bash
-sudo apt install ./easydns-ui_0.1.2-1_amd64.deb
-# On ARM64, use easydns-ui_0.1.2-1_arm64.deb instead.
+sudo apt install ./easydns-ui_0.1.4_amd64.deb
+# On ARM64, use easydns-ui_0.1.4_arm64.deb instead.
 sudo systemctl status easydns-ui
 sudo cat /etc/easydns-ui/panel.password
 ```
@@ -57,7 +74,7 @@ The panel's login password is **not** the EasyDNS API token. On the local machin
 
 ## Configure one Primary and two Secondary servers (optional)
 
-1. Install EasyDNS on all three machines and configure their real DNS zones, transfers/ACLs and NOTIFY **using EasyDNS's native configuration**, not the panel.
+1. Install EasyDNS on all three machines and configure their real DNS zones and transfer/NOTIFY authorizations using EasyDNS 0.1.7 REST where the zone is API-owned, or native configuration files for file-owned definitions. The panel does not orchestrate all installations automatically.
 2. Install EasyDNS Web on **one** machine. Its local EasyDNS instance is the default managed server.
 3. Enable the feature. **Debian:** set `[multiserver] enabled = true` in `/etc/easydns-ui/config.toml` and restart the panel. **Docker Compose:** set `EASYDNS_UI_MULTISERVER=true` in `.env` and recreate the container. When neither source explicitly defines the enabled flag, Configuration offers an optional in-panel toggle.
    The new **Servers** navigation item and server selector appear. Selecting a server in the toolbar changes context automatically without a separate Switch button. The **ACTIVE SERVER** bar identifies the API target for normal DNS pages and **Single** Metrics. In **Metrics → Aggregate / Split**, the scope changes to all registered servers and is labeled **FLEET METRICS**. Each server's zone list is separate; use **Servers → Zone comparison** for a multi-server zone view. See [MULTI-SERVER.md](MULTI-SERVER.md) for troubleshooting.
@@ -67,7 +84,7 @@ The panel's login password is **not** the EasyDNS API token. On the local machin
 
 For a remote token, read the token on its own machine securely (for example through SSH). It is **not** the local token and cannot be retrieved through the existing REST API. Remote API connections must use HTTPS with a trusted certificate. Plain HTTP is accepted only for `localhost`, `127.0.0.1` or `::1` on the panel machine, e.g. via a loopback SSH tunnel. Tokens entered in the UI are stored only in private files under `/var/lib/easydns-ui/tokens/` (0600). Tokens preconfigured in TOML or Compose `.env` are held in process memory. None are returned to the browser.
 
-The panel's **Primary/Secondary labels do not modify the actual server role**. The individual EasyDNS `GET /api/v1/status` response reports the real primary and secondary zone counts. A different SOA serial is a diagnostic observation, not proof that synchronization failed. **No automatic synchronization is performed across servers**: open an existing secondary zone on the selected server to use EasyDNS's supported manual `POST /api/v1/zones/{zone}/sync` operation.
+The panel's **Primary/Secondary labels do not modify the actual server role**. The individual EasyDNS `GET /api/v1/status` response reports the real primary and secondary zone counts. A different SOA serial is a diagnostic observation, not proof that synchronization failed. **No automatic synchronization is orchestrated by the panel across servers**: open an existing secondary zone on the selected server to use EasyDNS's supported manual `POST /api/v1/zones/{zone}/sync` operation.
 
 **Disable Multi-server** by setting `[multiserver] enabled = false` in TOML, or `EASYDNS_UI_MULTISERVER=false` in `.env`, then restarting the panel. If neither source explicitly sets this option, disable it using the Configuration toggle. Previously registered UI-managed connections remain saved for later re-enabling, but remote polling stops.
 
@@ -108,8 +125,8 @@ make test
 make vet
 make build
 ./bin/easydns-ui -version
-make deb GOARCH=amd64 VERSION=0.1.2-1
-make deb GOARCH=arm64 VERSION=0.1.2-1
+make deb GOARCH=amd64 VERSION=0.1.4
+make deb GOARCH=arm64 VERSION=0.1.4
 ```
 
 ### Reproducible Docker-based Debian packaging
@@ -119,8 +136,8 @@ Only Docker is required on the build host (no local Go or `dpkg-deb`):
 ```bash
 ./scripts/build_deb.sh                         # amd64 + arm64
 ./scripts/build_deb.sh --arch amd64
-./scripts/build_deb.sh --arch arm64 --version 0.1.2-1
-make docker-deb ARCH=all VERSION=0.1.2-1
+./scripts/build_deb.sh --arch arm64 --version 0.1.4
+make docker-deb ARCH=all VERSION=0.1.4
 ```
 
 The default build image is `golang:1.23-bookworm`, including Debian tools. The Docker build container runs with networking disabled (`--network none`), uses the existing `scripts/build-deb.sh` package definition, and compiles both Linux architectures with `CGO_ENABLED=0`. Packages are placed in `dist/`.
@@ -135,7 +152,8 @@ EasyDNS-Web/
 ├── internal/multiserver/                  # optional node registry + sampling
 ├── internal/server/                       # HTTP handlers, auth, HTML templates
 │   └── web/                               # embedded OLED CSS/JS/icons/templates
-├── internal/telemetry/                    # genuine stats samples (RAM)
+├── internal/statekv/                      # local binary KV persistence
+├── internal/telemetry/                    # genuine stats samples (RAM + disk)
 ├── packaging/                             # systemd and Debian maintainer scripts
 ├── scripts/build_deb.sh                   # Docker package builder
 ├── scripts/build-deb.sh                   # native Debian package builder
@@ -144,6 +162,7 @@ EasyDNS-Web/
 ├── MULTI-SERVER.md
 ├── API-MAPPING.md
 ├── API-GAPS.md
+├── HISTORY-STORAGE.md
 ├── UI-STRUCTURE.md
 ├── DESIGN-SYSTEM.md
 └── SECURITY.md
@@ -153,10 +172,11 @@ EasyDNS-Web/
 
 The API contract is based on the supplied **EasyDNS Rust 0.1.4** source (`docs/api.md`, `crates/dns-api/src/{handlers,lib}.rs`). The remote public `master` revision was not revalidated for this package; check compatibility when upgrading the Rust server. All native operations go through the real `/api/v1/...` endpoints. URLs such as `/servers`, `/configuration/multi-server`, and `/ui/telemetry` are **Go panel routes, not EasyDNS API endpoints**.
 
-`GET /api/v1/stats` supplies counters and latency snapshots, not a 24-hour server history. The panel polls every 15 seconds and stores up to 1,440 genuine samples per selected server (up to six hours), in memory. History disappears after restarting the panel. There is no query-log API, transfer queue progress, native cluster membership, or CRUD for Views/ACL/rate-limiting. See [API-GAPS.md](API-GAPS.md).
+`GET /api/v1/stats` supplies counters and latency snapshots, not native historical time series. The Go panel polls every 15 seconds and archives measured samples in its private binary store for 30 days by default; 24 hours are cached in RAM. It also archives events received from EasyDNS transfer and audit REST endpoints, but cannot recover events already lost from the native in-memory rings during a panel outage. There is no DNS query-log API, live transfer queue progress or native cluster membership. File-owned definitions remain read-only through the panel. See [API-GAPS.md](API-GAPS.md) and [HISTORY-STORAGE.md](HISTORY-STORAGE.md).
 
 ## Documentation
 
+- [HISTORY-STORAGE.md](HISTORY-STORAGE.md) — binary persistence, 30-day retention, backups and event-capture limits.
 - [MULTI-SERVER.md](MULTI-SERVER.md) — optional server management, topology and setup.
 - [API-MAPPING.md](API-MAPPING.md) — REST routes, JSON fields and UI actions.
 - [UI-STRUCTURE.md](UI-STRUCTURE.md) — navigation and form interactions.

@@ -73,10 +73,10 @@ func AggregateFleet(nodes []FleetNode) []FleetPoint {
 	if end.Before(start) {
 		return nil
 	}
-	// Bound comparison data to the same 24-hour rolling memory horizon as
-	// each node's History. Never add empty points before the first poll.
-	if end.Sub(start) > time.Duration(maxSamples-1)*fleetStep {
-		start = end.Add(-time.Duration(maxSamples-1) * fleetStep)
+	// Bound to the panel's maximum configurable 365-day window. Long
+	// requests are additionally capped by ParseWindow before this stage.
+	if end.Sub(start) > 30*24*time.Hour {
+		start = end.Add(-30 * 24 * time.Hour)
 	}
 	points := make([]FleetPoint, 0, int(end.Sub(start)/fleetStep)+1)
 	index := make([]int, len(nodes))

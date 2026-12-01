@@ -13,6 +13,7 @@ import (
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/config"
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/easydns"
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/multiserver"
+	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/statekv"
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/telemetry"
 )
 
@@ -20,51 +21,67 @@ import (
 var assets embed.FS
 
 type PageData struct {
-	Status          easydns.Status
-	Health          easydns.Health
-	Stats           easydns.Stats
-	Cache           easydns.Cache
-	Zone            easydns.Zone
-	Zones           []easydns.Zone
-	Records         []easydns.Record
-	Record          easydns.Record
-	HideDNSSEC      bool
-	RecordsNextURL  string
-	RecordsPrevURL  string
-	Pagination      easydns.Pagination
-	Transfers       []easydns.Transfer
-	Upstreams       []easydns.UpstreamGroup
-	Policies        easydns.Policies
-	Blocklists      easydns.Blocklists
-	Audit           []easydns.AuditItem
-	Query           *easydns.QueryResult
-	Form            map[string]string
-	Filter          map[string]string
-	ETag            string
-	ZoneURL         string
-	IsPrimary       bool
-	Error           string
-	Success         string
-	Action          string
-	Tab             string
-	FieldErrors     map[string]string
-	SamplingCount   int
-	SamplingTime    time.Time
-	SamplingError   string
-	LastRate        string
-	RecentQueryRate *float64
-	ServerProbes    []multiserver.Probe
-	Comparisons     []multiserver.Comparison
-	ManagedNode     multiserver.Node
-	CompareZone     string
-	PrimarySerial   string
-	ServerHealthy   int
-	MetricsMode     string
-	MetricNodes     []FleetMetricsNode
-	MetricTotals    easydns.Stats
-	MetricOnline    int
-	MetricTotal     int
-	MetricHasCache  bool
+	Status                easydns.Status
+	Health                easydns.Health
+	Stats                 easydns.Stats
+	Cache                 easydns.Cache
+	Zone                  easydns.Zone
+	Zones                 []easydns.Zone
+	Records               []easydns.Record
+	Record                easydns.Record
+	HideDNSSEC            bool
+	RecordsNextURL        string
+	RecordsPrevURL        string
+	Pagination            easydns.Pagination
+	DNSSECInfo            *easydns.DNSSECInfo
+	TransferRetentionDays int
+	TransferCount         int
+	TransferPage          int
+	TransferPages         int
+	Transfers             []easydns.Transfer
+	Upstreams             []easydns.UpstreamGroup
+	Policies              easydns.Policies
+	Blocklists            easydns.Blocklists
+	BlockRules            []easydns.BlockRule
+	APIDiagnostics        []APICheck
+	APIAdvertised         int
+	APIExpected           int
+	APIVersion            string
+	APIError              string
+	Preflight             *easydns.ConfigPreflight
+	PreflightError        string
+	Audit                 []easydns.AuditItem
+	Query                 *easydns.QueryResult
+	Form                  map[string]string
+	Filter                map[string]string
+	ETag                  string
+	ZoneURL               string
+	IsPrimary             bool
+	Error                 string
+	Success               string
+	ReloadRequired        []string
+	ReloadZoneErrors      []string
+	Action                string
+	Tab                   string
+	FieldErrors           map[string]string
+	RetentionDays         int
+	SamplingCount         int
+	SamplingTime          time.Time
+	SamplingError         string
+	LastRate              string
+	RecentQueryRate       *float64
+	ServerProbes          []multiserver.Probe
+	Comparisons           []multiserver.Comparison
+	ManagedNode           multiserver.Node
+	CompareZone           string
+	PrimarySerial         string
+	ServerHealthy         int
+	MetricsMode           string
+	MetricNodes           []FleetMetricsNode
+	MetricTotals          easydns.Stats
+	MetricOnline          int
+	MetricTotal           int
+	MetricHasCache        bool
 }
 type PageView struct {
 	Title, Subtitle, Page, Active, Breadcrumb, User, CSRF, Message, MessageType string
@@ -79,13 +96,15 @@ type PageView struct {
 }
 
 type Server struct {
-	cfg          config.Config
-	api          *easydns.Client
-	telemetry    *telemetry.History
-	auth         *auth
-	templates    map[string]*template.Template
-	nodes        *multiserver.Registry
-	selectedNode multiserver.Node
+	cfg           config.Config
+	api           *easydns.Client
+	telemetry     *telemetry.History
+	auth          *auth
+	templates     map[string]*template.Template
+	nodes         *multiserver.Registry
+	selectedNode  multiserver.Node
+	historyDB     *statekv.DB
+	retentionDays int
 }
 
 func funcs() template.FuncMap {
@@ -100,11 +119,12 @@ func funcs() template.FuncMap {
 		"recordTypes": func() []string {
 			return []string{"A", "AAAA", "CNAME", "MX", "TXT", "NS", "PTR", "SRV", "CAA", "DS", "DNSKEY", "TLSA", "SSHFP", "NAPTR"}
 		},
-		"blockActions": func() []string { return []string{"nxdomain", "refused", "null", "address", "nodata"} },
-		"auditSizes":   func() []int { return []int{25, 50, 100, 250, 500, 1000} },
-		"inc":          func(v int) int { return v + 1 },
-		"dec":          func(v int) int { return v - 1 },
-		"multiply":     func(a, b int) int { return a * b },
+		"blockActions":        func() []string { return []string{"nxdomain", "refused", "null", "address", "nodata"} },
+		"listViewResolutions": func() []string { return []string{"inherit", "refuse", "recursive", "forward", "forwardthenrecursive"} },
+		"auditSizes":          func() []int { return []int{25, 50, 100, 250, 500, 1000} },
+		"inc":                 func(v int) int { return v + 1 },
+		"dec":                 func(v int) int { return v - 1 },
+		"multiply":            func(a, b int) int { return a * b },
 		"int": func(v any) string {
 			var n string
 			switch t := v.(type) {
@@ -156,6 +176,14 @@ func funcs() template.FuncMap {
 		},
 		"zoneurl": func(v string) string { return "/zones/" + easydns.Escape(v) },
 		"join":    strings.Join,
+		"has": func(values []string, name string) bool {
+			for _, v := range values {
+				if v == name {
+					return true
+				}
+			}
+			return false
+		},
 		"get": func(m map[string]any, k string) any {
 			if m == nil {
 				return "—"

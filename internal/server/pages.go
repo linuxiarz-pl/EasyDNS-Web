@@ -7,8 +7,10 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/easydns"
+	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/multiserver"
 )
 
 func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
@@ -28,6 +30,16 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.get(r.Context(), "/api/v1/audit?n=6", &audits) == nil {
 		d.Audit = audits.Items
+	}
+	if s.historyDB != nil {
+		key := multiserver.StorageID(s.selectedNode)
+		archived := s.archiveAudit(key, audits.Items) == nil
+		if saved, e := s.storedAudit(key); e == nil && archived {
+			if len(saved) > 6 {
+				saved = saved[:6]
+			}
+			d.Audit = saved
+		}
 	}
 	smp, e, last := s.telemetry.Snapshot()
 	if len(smp) > 0 {
@@ -74,18 +86,25 @@ func (s *Server) zoneCreateForm(w http.ResponseWriter, r *http.Request, fromFile
 	}
 	s.render(w, r, "zone-form", "Create primary zone", "Define a new primary zone on EasyDNS.", "zones", "DNS  /  ZONES  /  CREATE", d)
 }
+func (s *Server) zoneSecondaryForm(w http.ResponseWriter, r *http.Request) {
+	d := PageData{Form: map[string]string{}, Action: "secondary"}
+	s.render(w, r, "zone-form", "Create secondary zone", "Configure the primary DNS endpoints to enable AXFR/IXFR.", "zones", "DNS / ZONES / SECONDARY", d)
+}
 func (s *Server) zoneCreate(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "Invalid form", 400)
 		return
 	}
-	d := PageData{Form: formValues(r, "name", "ns", "hostmaster", "transfer_acl", "notify", "zone_file", "mode")}
+	d := PageData{Form: formValues(r, "name", "ns", "hostmaster", "transfer_acl", "notify", "zone_file", "mode", "primaries", "allow_notify", "transfer_client_tsig_key")}
 	name := strings.TrimSpace(d.Form["name"])
 	isFile := d.Form["mode"] == "import"
+	isSecondary := d.Form["mode"] == "secondary"
 	d.Action = "new"
 	if isFile {
 		d.Action = "import"
+	} else if isSecondary {
+		d.Action = "secondary"
 	}
 	if name == "" {
 		d.Error = "Zone name is required."
@@ -93,7 +112,19 @@ func (s *Server) zoneCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	payload := map[string]any{"name": name, "transfer_acl": splitLines(d.Form["transfer_acl"]), "notify": splitLines(d.Form["notify"])}
-	if isFile {
+	if isSecondary {
+		primaries := splitLines(d.Form["primaries"])
+		if len(primaries) == 0 {
+			d.Error = "At least one primary DNS address (IP:port) is required."
+		} else {
+			payload["kind"] = "secondary"
+			payload["primaries"] = primaries
+			payload["allow_notify"] = splitLines(d.Form["allow_notify"])
+			if key := strings.TrimSpace(d.Form["transfer_client_tsig_key"]); key != "" {
+				payload["transfer"] = map[string]string{"tsig_key": key}
+			}
+		}
+	} else if isFile {
 		if strings.TrimSpace(d.Form["zone_file"]) == "" {
 			d.Error = "Full zone file text is required."
 		} else {
@@ -166,6 +197,12 @@ func (s *Server) zoneRouter(w http.ResponseWriter, r *http.Request) {
 		s.zoneDetail(w, r, zone, "dnssec")
 	case key == "operations" && r.Method == "GET":
 		s.zoneDetail(w, r, zone, "operations")
+	case key == "settings" && r.Method == "GET":
+		s.zoneSettingsForm(w, r, zone)
+	case key == "settings" && r.Method == "POST":
+		s.zoneSettingsSave(w, r, zone)
+	case key == "export" && r.Method == "GET":
+		s.zoneExport(w, r, zone)
 	case key == "replace" && r.Method == "GET":
 		s.zoneReplaceForm(w, r, zone)
 	case key == "replace" && r.Method == "POST":
@@ -204,6 +241,13 @@ func (s *Server) zoneDetail(w http.ResponseWriter, r *http.Request, name, tab st
 		d.Zone = zone
 		d.ETag = etag
 		d.IsPrimary = zone.IsPrimary()
+		if tab == "dnssec" {
+			var parseError error
+			d.DNSSECInfo, parseError = easydns.ParseDNSSEC(zone.DNSSEC)
+			if parseError != nil {
+				d.Error = parseError.Error()
+			}
+		}
 	}
 	if tab == "records" {
 		v := r.URL.Query()
@@ -276,21 +320,68 @@ func (s *Server) zoneDetail(w http.ResponseWriter, r *http.Request, name, tab st
 		}
 	}
 	if tab == "transfers" {
+		d.TransferPage = getInt(r.URL.Query().Get("page"), 1, 1, 100000)
+		d.TransferRetentionDays = s.retentionDays
 		var a struct {
 			Items []easydns.Transfer `json:"items"`
 		}
-		if e := s.get(r.Context(), "/api/v1/zones/"+easydns.Escape(name)+"/transfers", &a); e != nil {
-			if d.Error == "" {
-				d.Error = e.Error()
-			}
-		} else {
-			d.Transfers = a.Items
+		err := s.get(r.Context(), "/api/v1/zones/"+easydns.Escape(name)+"/transfers", &a)
+		if err != nil && d.Error == "" {
+			d.Error = err.Error() + "; archived events remain available"
 		}
+		d.Transfers = a.Items
+		if s.historyDB != nil {
+			key := multiserver.StorageID(s.selectedNode)
+			archived := err != nil // read saved history when the live API is unavailable
+			if err == nil {
+				if e := s.archiveTransfers(key, name, a.Items); e != nil {
+					if d.Error == "" {
+						d.Error = "History archive write failed: " + e.Error()
+					}
+				} else {
+					archived = true
+				}
+			}
+			stored, e := s.storedTransfers(key, name)
+			if e != nil {
+				if d.Error == "" {
+					d.Error = "History archive read failed: " + e.Error()
+				}
+			} else if archived {
+				d.Transfers = stored
+			}
+		}
+		// Bound each rendered page instead of returning 30 days of HTML rows.
+		d.TransferCount = len(d.Transfers)
+		const pageSize = 50
+		d.TransferPages = (d.TransferCount + pageSize - 1) / pageSize
+		if d.TransferPages == 0 {
+			d.TransferPages = 1
+		}
+		if d.TransferPage > d.TransferPages {
+			d.TransferPage = d.TransferPages
+		}
+		start := (d.TransferPage - 1) * pageSize
+		end := start + pageSize
+		if end > len(d.Transfers) {
+			end = len(d.Transfers)
+		}
+		d.Transfers = d.Transfers[start:end]
 	}
 	s.render(w, r, "zone", "Zone · "+name, "Zone state, records, transfers and diagnostics.", "zones", "DNS  /  ZONES  /  "+name, d)
 }
 func (s *Server) findRecord(ctx context.Context, zone, id string, pageHint int) (easydns.Record, string, error) {
-	// There is no individual-record GET. Search the real paginated list by its stable ID.
+	// New API: direct lookup. Fall back to the paginated list for an older
+	// EasyDNS server that predates GET /records/{id}.
+	var one easydns.Record
+	tag, directErr := s.api.Get(ctx, "/api/v1/zones/"+easydns.Escape(zone)+"/records/"+easydns.Escape(id), &one)
+	if directErr == nil {
+		return one, tag, nil
+	}
+	if ae, ok := directErr.(*easydns.Error); !ok || (ae.Status != 404 && ae.Status != 405) {
+		return easydns.Record{}, "", directErr
+	}
+	// Legacy read: locate a record by ID in the real paginated record list.
 	page := pageHint
 	if page < 1 {
 		page = 1
@@ -390,7 +481,10 @@ func (s *Server) recordSave(w http.ResponseWriter, r *http.Request, zone, id str
 	e = s.api.Write(r.Context(), method, path, payload, d.ETag, &out)
 	if e != nil {
 		if ae, ok := e.(*easydns.Error); ok && ae.Status == 412 {
-			s.conflict(w, r, zone, e.Error())
+			// Preserve unsaved record edits; keep the stale ETag to prevent an
+			// accidental overwrite on a blind retry.
+			d.Error = "Zone was changed by another administrator. Your entries are preserved below; copy them before reloading the editor. " + e.Error()
+			s.render(w, r, "record-form", "Zone changed - unsaved DNS record", "The record was not saved; reload to obtain a new serial guard.", "zones", "DNS / ZONES / RECORDS", d)
 			return
 		}
 		d.Error = e.Error()
@@ -438,6 +532,145 @@ func (s *Server) recordDelete(w http.ResponseWriter, r *http.Request, zone, id s
 	}
 	redirect(w, r, "/zones/"+easydns.Escape(zone)+"/records?notice=record-deleted")
 }
+
+// Only API-created zone definitions are mutable. File-backed zones retain
+// their ownership boundary; the web UI never edits config.yaml directly.
+func (s *Server) zoneSettingsForm(w http.ResponseWriter, r *http.Request, zone string) {
+	d := PageData{ZoneURL: "/zones/" + easydns.Escape(zone), Form: map[string]string{}}
+	z, _, e := s.readZone(r.Context(), zone)
+	if e != nil {
+		d.Error = e.Error()
+	} else {
+		d.Zone = z
+		d.ETag = z.SettingsETag
+		d.Form = map[string]string{
+			"transfer_acl":         strings.Join(z.Config.TransferACL, "\n"),
+			"notify":               strings.Join(z.Config.Notify, "\n"),
+			"primaries":            strings.Join(z.Config.Primaries, "\n"),
+			"allow_notify":         strings.Join(z.Config.AllowNotify, "\n"),
+			"views":                strings.Join(z.Config.Views, "\n"),
+			"journal_size":         fmt.Sprint(z.Config.JournalSize),
+			"update_keys":          strings.Join(z.Config.UpdateKeys, "\n"),
+			"update_acl":           strings.Join(z.Config.UpdateACL, "\n"),
+			"transfer_prefer":      z.Config.Transfer.Prefer,
+			"transfer_timeout":     z.Config.Transfer.Timeout,
+			"transfer_max_records": fmt.Sprint(z.Config.Transfer.MaxRecords),
+		}
+		if z.Config.Transfer.Prefer == "" {
+			d.Form["transfer_prefer"] = "ixfr"
+		}
+		if z.Config.Transfer.Timeout == "" {
+			d.Form["transfer_timeout"] = "120s"
+		}
+		if z.Config.Transfer.MaxRecords == 0 {
+			d.Form["transfer_max_records"] = "2000000"
+		}
+		if z.Config.Transfer.FallbackAXFR {
+			d.Form["transfer_fallback_axfr"] = "on"
+		}
+		if z.Config.Transfer.TSIGKey != nil {
+			d.Form["transfer_client_tsig_key"] = *z.Config.Transfer.TSIGKey
+		}
+		if z.Config.TransferTSIGKey != nil {
+			d.Form["transfer_tsig_key"] = *z.Config.TransferTSIGKey
+		}
+		if z.Config.NotifyTSIGKey != nil {
+			d.Form["notify_tsig_key"] = *z.Config.NotifyTSIGKey
+		}
+	}
+	s.render(w, r, "zone-settings", "Zone settings", "Manage transfer and NOTIFY settings of an API-created zone.", "zones", "DNS / ZONES / SETTINGS", d)
+}
+
+func (s *Server) zoneSettingsSave(w http.ResponseWriter, r *http.Request, zone string) {
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
+	if e := r.ParseForm(); e != nil {
+		http.Error(w, "Invalid form", http.StatusBadRequest)
+		return
+	}
+	d := PageData{ZoneURL: "/zones/" + easydns.Escape(zone), Form: formValues(r, "transfer_acl", "notify", "primaries", "allow_notify", "views", "transfer_tsig_key", "notify_tsig_key", "transfer_prefer", "transfer_fallback_axfr", "transfer_timeout", "transfer_max_records", "transfer_client_tsig_key", "journal_size", "update_keys", "update_acl")}
+	d.ETag = strings.TrimSpace(r.FormValue("settings_etag"))
+	z, _, e := s.readZone(r.Context(), zone)
+	if e != nil {
+		d.Error = e.Error()
+	} else {
+		d.Zone = z
+		if !z.APIManaged {
+			d.Error = "This zone is defined in a configuration file. Its settings cannot be edited via API."
+		}
+	}
+	body := map[string]any{
+		"transfer_acl": splitLines(d.Form["transfer_acl"]),
+		"views":        splitLines(d.Form["views"]),
+	}
+	if z.IsSecondary() {
+		body["primaries"] = splitLines(d.Form["primaries"])
+		body["allow_notify"] = splitLines(d.Form["allow_notify"])
+		if len(splitLines(d.Form["primaries"])) == 0 {
+			d.Error = "A secondary zone requires at least one primary DNS address."
+		}
+		prefer := strings.ToLower(strings.TrimSpace(d.Form["transfer_prefer"]))
+		timeout := strings.TrimSpace(d.Form["transfer_timeout"])
+		max, maxErr := strconv.ParseUint(strings.TrimSpace(d.Form["transfer_max_records"]), 10, 64)
+		duration, durationErr := time.ParseDuration(timeout)
+		if prefer != "ixfr" && prefer != "axfr" {
+			d.Error = "Transfer preference must be IXFR or AXFR."
+		} else if durationErr != nil || duration <= 0 || duration > 365*24*time.Hour {
+			d.Error = "Transfer timeout must be a positive duration such as 30s, 2m or 1h (max 365 days)."
+		} else if maxErr != nil || max < 1 || max > 10_000_000 {
+			d.Error = "Maximum transfer records must be between 1 and 10,000,000."
+		} else {
+			body["transfer"] = map[string]any{
+				"prefer": prefer, "fallback_axfr": d.Form["transfer_fallback_axfr"] == "on",
+				"tsig_key": emptyToNil(d.Form["transfer_client_tsig_key"]),
+				"timeout":  timeout, "max_records": max,
+			}
+		}
+	} else if z.IsPrimary() {
+		body["notify"] = splitLines(d.Form["notify"])
+		body["transfer_tsig_key"] = strings.TrimSpace(d.Form["transfer_tsig_key"])
+		body["notify_tsig_key"] = strings.TrimSpace(d.Form["notify_tsig_key"])
+		journal, parseErr := strconv.ParseUint(strings.TrimSpace(d.Form["journal_size"]), 10, 64)
+		if parseErr != nil || journal > 100_000 {
+			d.Error = "IXFR journal size must be between 0 and 100,000."
+		} else {
+			body["journal_size"] = journal
+		}
+		updateKeys, updateACL := splitLines(d.Form["update_keys"]), splitLines(d.Form["update_acl"])
+		if len(updateKeys) == 0 && len(updateACL) > 0 {
+			d.Error = "Source restrictions require a TSIG update key. Unsigned DNS updates cannot be enabled in the panel."
+		} else {
+			body["update_keys"] = updateKeys
+			body["update_acl"] = updateACL
+		}
+	}
+	if d.Error == "" {
+		if e := s.api.Write(r.Context(), "PUT", "/api/v1/zones/"+easydns.Escape(zone)+"/settings", body, d.ETag, nil); e != nil {
+			if apiErr, ok := e.(*easydns.Error); ok && apiErr.Status == http.StatusPreconditionFailed {
+				d.Error = "Zone settings were modified elsewhere. Reload this form to review the current configuration before retrying."
+			} else {
+				d.Error = e.Error()
+			}
+		} else {
+			redirect(w, r, d.ZoneURL+"/operations?notice=zone-settings")
+			return
+		}
+	}
+	s.render(w, r, "zone-settings", "Zone settings", "Edit configuration of an API-created zone.", "zones", "DNS / ZONES / SETTINGS", d)
+}
+
+func (s *Server) zoneExport(w http.ResponseWriter, r *http.Request, zone string) {
+	var snapshot struct {
+		ZoneFile string `json:"zone_file"`
+	}
+	if e := s.get(r.Context(), "/api/v1/zones/"+easydns.Escape(zone)+"/file", &snapshot); e != nil {
+		http.Error(w, "Zone export failed: "+e.Error(), http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="easydns-zone-export.txt"`)
+	_, _ = fmt.Fprint(w, snapshot.ZoneFile)
+}
+
 func (s *Server) zoneReplaceForm(w http.ResponseWriter, r *http.Request, zone string) {
 	d := PageData{ZoneURL: "/zones/" + easydns.Escape(zone), Form: map[string]string{}}
 	z, etag, e := s.readZone(r.Context(), zone)
@@ -447,29 +680,55 @@ func (s *Server) zoneReplaceForm(w http.ResponseWriter, r *http.Request, zone st
 		d.Zone = z
 		d.ETag = etag
 		d.IsPrimary = z.IsPrimary()
+		var snapshot struct {
+			ZoneFile string `json:"zone_file"`
+		}
+		if tag, err := s.api.Get(r.Context(), "/api/v1/zones/"+easydns.Escape(zone)+"/file", &snapshot); err != nil {
+			d.Error = "Could not load the current zone snapshot: " + err.Error()
+		} else {
+			d.Form["zone_file"] = snapshot.ZoneFile
+			if tag != "" {
+				d.ETag = tag
+			}
+		}
 	}
-	s.render(w, r, "replace-zone", "Replace zone file", "Submit a complete zone file. The original text cannot be retrieved from the API.", "zones", "DNS / ZONES / REPLACE", d)
+	s.render(w, r, "replace-zone", "Replace zone file", "Review and edit the current exported zone snapshot.", "zones", "DNS / ZONES / REPLACE", d)
 }
 func (s *Server) zoneReplace(w http.ResponseWriter, r *http.Request, zone string) {
-	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, 24<<20)
 	if e := r.ParseForm(); e != nil {
-		http.Error(w, "Invalid form", 400)
+		http.Error(w, "Invalid zone file submission (form payload exceeds 24 MiB).", http.StatusRequestEntityTooLarge)
 		return
 	}
-	d := PageData{ZoneURL: "/zones/" + easydns.Escape(zone), ETag: r.FormValue("etag"), Form: formValues(r, "zone_file")}
-	if d.ETag == "" || d.Form["zone_file"] == "" || r.FormValue("confirm") != "REPLACE" {
+	d := PageData{ZoneURL: "/zones/" + easydns.Escape(zone), Zone: easydns.Zone{Name: zone, Kind: "primary"}, ETag: r.FormValue("etag"), Form: formValues(r, "zone_file")}
+	if len(d.Form["zone_file"]) > 8<<20 {
+		d.Error = "Zone file exceeds the 8 MiB editor limit. Use a smaller zone or the file-based configuration workflow."
+	} else if d.ETag == "" || d.Form["zone_file"] == "" || r.FormValue("confirm") != "REPLACE" {
 		d.Error = "Full zone file, current ETag and the word REPLACE are required."
 	} else {
-		e := s.api.Write(r.Context(), "PUT", "/api/v1/zones/"+easydns.Escape(zone), map[string]string{"zone_file": d.Form["zone_file"]}, d.ETag, nil)
+		var result struct {
+			Serial    *uint32 `json:"serial"`
+			Unchanged bool    `json:"unchanged"`
+		}
+		e := s.api.Write(r.Context(), "PUT", "/api/v1/zones/"+easydns.Escape(zone), map[string]string{"zone_file": d.Form["zone_file"]}, d.ETag, &result)
 		if e == nil {
-			redirect(w, r, d.ZoneURL+"?notice=zone-replaced")
-			return
+			if result.Serial == nil {
+				d.Error = "The EasyDNS API did not confirm the zone serial; refresh the zone and check its contents before retrying."
+			} else if result.Unchanged {
+				redirect(w, r, d.ZoneURL+"?notice=zone-unchanged")
+				return
+			} else {
+				redirect(w, r, d.ZoneURL+"?notice=zone-replaced")
+				return
+			}
 		}
-		if ae, ok := e.(*easydns.Error); ok && ae.Status == 412 {
-			s.conflict(w, r, zone, e.Error())
-			return
+		if ae, ok := e.(*easydns.Error); ok && ae.Status == http.StatusPreconditionFailed {
+			// The operator's complete edits must survive a conflict; redirecting
+			// to the generic conflict page previously discarded their form.
+			d.Error = "Zone changed since you opened the editor. Your text is preserved below; copy it, reload the current snapshot and merge the changes before saving. " + e.Error()
+		} else if e != nil {
+			d.Error = e.Error()
 		}
-		d.Error = e.Error()
 	}
 	s.render(w, r, "replace-zone", "Replace zone file", "Submit a complete zone file.", "zones", "DNS / ZONES / REPLACE", d)
 }
@@ -527,4 +786,13 @@ func (s *Server) zoneAction(w http.ResponseWriter, r *http.Request, zone, action
 		}
 	}
 	s.render(w, r, "zone", "Zone · "+zone, "Zone operations.", "zones", "DNS / ZONES / "+zone, d)
+}
+
+// Empty form fields become JSON null for optional transfer client key names.
+func emptyToNil(v string) *string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return nil
+	}
+	return &v
 }

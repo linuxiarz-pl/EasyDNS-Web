@@ -20,6 +20,7 @@ import (
 
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/config"
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/easydns"
+	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/statekv"
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/telemetry"
 )
 
@@ -41,6 +42,13 @@ type Node struct {
 	Managed bool   `json:"managed_by_environment,omitempty"`
 }
 
+// StorageID namespaces telemetry and events by both node identity and API
+// endpoint. Repointing a saved node does not mix histories from two servers.
+func StorageID(n Node) string {
+	sum := sha256.Sum256([]byte(n.URL))
+	return n.ID + "-" + hex.EncodeToString(sum[:8])
+}
+
 type runtime struct {
 	node    Node
 	api     *easydns.Client
@@ -60,6 +68,8 @@ type panelSettings struct {
 }
 
 type Registry struct {
+	db                *statekv.DB
+	retention         time.Duration
 	mu                sync.RWMutex
 	enabled           bool
 	store             string
@@ -382,6 +392,23 @@ func (r *Registry) ApplyEnvironment(localName, localRole string, seeds []config.
 	return nil
 }
 
+// AttachStore binds each existing node's sampled series to the panel-local
+// binary database. IDs are stable across restarts and distinguish servers.
+func (r *Registry) AttachStore(db *statekv.DB, retention time.Duration) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.local.history.Attach(db, StorageID(r.local.node), retention); err != nil {
+		return err
+	}
+	for _, n := range r.remote {
+		if err := n.history.Attach(db, StorageID(n.node), retention); err != nil {
+			return err
+		}
+	}
+	r.db, r.retention = db, retention
+	return nil
+}
+
 func (r *Registry) Enabled() bool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -399,6 +426,18 @@ func (r *Registry) SetEnabled(enabled bool) error {
 		_, remote, err = r.loadNodes()
 		if err != nil {
 			return err
+		}
+		if r.db != nil {
+			for _, n := range remote {
+				if err := n.history.Attach(r.db, StorageID(n.node), r.retention); err != nil {
+					return err
+				}
+			}
+			for _, n := range r.managed {
+				if err := n.history.Attach(r.db, StorageID(n.node), r.retention); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	data, err := json.MarshalIndent(panelSettings{Enabled: enabled}, "", "  ")
@@ -567,6 +606,12 @@ func (r *Registry) Add(name, role, baseURL, secret string) (Node, error) {
 		return Node{}, err
 	}
 	nr := &runtime{node: n, api: api, history: telemetry.New()}
+	if r.db != nil {
+		if err := nr.history.Attach(r.db, StorageID(n), r.retention); err != nil {
+			os.Remove(secretPath)
+			return Node{}, err
+		}
+	}
 	newer := append(append([]*runtime{}, r.remote...), nr)
 	if err = r.saveLocked(r.local.node.Role, newer); err != nil {
 		os.Remove(secretPath)

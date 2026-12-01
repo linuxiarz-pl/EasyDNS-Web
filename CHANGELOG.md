@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.4 — Audited data durability
+
+- Keep all unsaved DNS record input, target record and stale ETag after HTTP 412; display a safe conflict message without silently discarding form values.
+- Configuration hot reload explicitly displays server `zone_errors` for rejected primary files and `restart_required` for settings that remain inactive; show an unconditional success only when both lists are empty.
+- Respect API HTTP 409 for file-owned ACL and view collisions, backed by EasyDNS 0.1.7; do not imply an overlay change supersedes a file-owned definition.
+- Add Go regression tests for record conflicts, partial reloads and clean reloads; retain persistent binary chart/transfer/audit history and DNSSEC views from the previous release.
+- **Upgrade requirement:** deploy EasyDNS 0.1.7 alongside Web 0.1.4 to obtain the server-side ETag race, DNSSEC signing, Secondary disk persistence and reload consistency fixes.
+
+## 0.1.3-1 — API GAP closure
+
+- Additional panel improvements within **the same 0.1.3-1 version**: durable append-only binary KV history for real metric samples, AXFR/IXFR transfers and administrative audit entries; 30-day configurable expiry and compacting; restore after restart; exclusive store lock, checksums and crash-tail recovery.
+- Add 7-day/30-day charts using disk history, background event capture every two minutes, paginated transfer history and per-node/zone separation. Data unavailable in native bounded REST rings cannot be backfilled.
+- Show structured DNSSEC signing keys, key lifecycle/timestamps, NSEC3 parameters and DS/pending DS values instead of raw JSON only; unify Primary and Secondary zone-create action sizes.
+- Add regression tests for restart recovery, retention, checksum damage, namespace isolation, background event harvesting and DNSSEC HTML escaping; no changes to the Rust server.
+- Fix **Replace zone contents** against updated EasyDNS 0.1.6: submit the complete edited zone text with its ETag, preserve unsaved edits after HTTP 412/422, report a true no-op separately from a saved change, and require a returned serial to confirm the write. Clearly explain SOA edits, unsigned DNSSEC source, manual serial rules and the 8 MiB limit. Add Go integration tests; deploy the accompanying Rust patch to persist SOA-only edits.
+
+- Compatibility with EasyDNS Rust 0.1.6; native endpoint coverage for API-owned zones, upstreams, views, ACLs, rate-limit settings and block rules.
+- Additional changes within this same 0.1.3-1 version: Secondary AXFR/IXFR preference, fallback, timeout, record limit and outgoing TSIG reference; Primary IXFR journal size and TSIG-gated RFC 2136 update keys/source restrictions.
+- Configuration page links to per-selected-server API contract diagnostics and read-only configuration preflight.
+- Independent settings ETag/If-Match prevents stale zone settings overwrites (HTTP 412); clear retry guidance for operators.
+- New Secondary zone creation, zone transfer/NOTIFY settings, zone-snapshot export and prefilling the complete-zone replacement editor.
+- Add/edit/delete operations and clear file-owned read-only markers for native upstreams, ACLs, split-horizon views and block rules.
+- New DNS rate-limit form with a full JSON editor and reset to file-defined settings.
+- Add integration tests for new routes, private API credentials, CSRF, confirmation and API resource ownership, plus new regression tests for diagnostics, Secondary transfer settings, Primary authenticated DDNS and concurrent settings edits.
+- Supersede the old list of API GAPS with a closure matrix and explicit infrastructure boundaries. No new cluster/election/secret-distribution claims.
+
 ## 0.1.2-1 — DNSSEC / server inventory patch
 
 - Add an optional **Hide DNSSEC records** checkbox on Zone → Records. Hides RRSIG, DNSKEY, NSEC/NSEC3, NSEC3PARAM, DS, CDS and CDNSKEY before paginating the Go panel view; native EasyDNS data remains unchanged.
@@ -7,8 +33,7 @@
 - Fix server-inventory navigation: add `/servers#server-inventory` shortcut, links to individual inventory rows, and a Server status shortcut; explain how to enable multi-server when `/servers` is unavailable instead of returning 404.
 - Add API-backed integration tests for signed zones containing over 1,000 DNSSEC records, next/previous navigation, type filters, and server anchors.
 
-
-## 0.1.2 — 2026-11-30
+## 0.1.2
 
 - Update EasyDNS **Web** Overview and Metrics pages to align with `design/reference` (OLED cards, tight metric grids, transparent context, improved line charts). No changes required to the Rust DNS service.
 - Add global time range (15m, 1h, 6h, 12h, 24h) and downsampling controls (Auto, 15s, 30s, 1m, 5m, 15m, 1h); override both at each chart. Preserve selections locally per page/scope.
@@ -17,7 +42,7 @@
 - Preserve Single / Aggregate / Split per-node views, weighted fleet cache ratio and per-node latency percentiles. No Prometheus/Grafana, no fake metrics or browser-side DNS credentials.
 - Update tests, release build version and operator documentation.
 
-## 0.1.1 — 2026-11-30
+## 0.1.1
 
 - Simplify the login screen and remove redundant credential and control-room copy.
 - Keep only the EasyDNS footer caption, right aligned.
@@ -25,13 +50,11 @@
 - Hide the Multi-server preference when its enabled state is explicitly defined in TOML or the environment; those settings are now authoritative over saved UI preferences.
 - Show LOCAL/REMOTE instead of ENV in the server inventory. Keep role editing only for panel-editable nodes; show config-owned role labels read-only with no configuration-source placeholder.
 
-
-## 0.1.0 — 2026-11-30
+## 0.1.0
 
 - Add Docker Compose deployment through `.env`, including configurable administrator password, existing EasyDNS API tokens and up to 15 remote server tokens, with persistent panel session state.
 - Replace Debian `/etc/default/easydns-ui` configuration with protected `/etc/easydns-ui/config.toml`, preserving operator edits across upgrades.
 - Introduce per-build, fingerprinted static CSS/JS/SVG filenames with immutable caching, without query-string cache busting. Public application version remains 0.1.0.
-
 
 - Add optional Metrics **Aggregate / Split / Single** modes to Multi-server: summable counter snapshots, complete-coverage QPS, cache-weighted hit ratio, per-node percentiles and transparent missing data. Existing native EasyDNS API unchanged.
 - Remove redundant manual Switch button from the header. Automatic server switch remains CSP-compatible; version unchanged.

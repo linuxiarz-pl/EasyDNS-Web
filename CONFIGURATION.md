@@ -1,11 +1,9 @@
-# EasyDNS Web configuration (0.1.1)
+# EasyDNS Web configuration (0.1.4)
 
 The panel supports two deployment styles and uses the **same settings** in both:
 
 - **Debian `.deb`**: `/etc/easydns-ui/config.toml`, installed as a protected Debian conffile. This is the recommended Debian configuration method.
 - **Docker Compose**: `.env` (copy `.env.example`) for the panel, API credentials and optional additional servers. All secrets remain in the Go process; no extra EasyDNS endpoint is needed.
-
-The application version is **0.1.1**, independently of configuration edits or rebuilds.
 
 ## Debian: a single TOML configuration file
 
@@ -30,6 +28,7 @@ password = "choose-a-long-unique-panel-password"
 session_key_file = "/etc/easydns-ui/session.key"
 cookie_secure = false
 nodes_dir = "/var/lib/easydns-ui"
+retention_days = 30  # persistent charts, transfer events and admin audit (1..365)
 
 [api]
 url = "https://dns-primary.example.net:9953"
@@ -79,7 +78,7 @@ docker compose up -d --build
 docker compose logs -f panel
 ```
 
-`compose.yaml` exposes only `127.0.0.1:8088` on the host by default, and uses a persistent `panel-data` volume for `session.key`, saved node metadata, user-added tokens and panel preferences. Docker build needs no installed Go toolchain on the host. The container runs as an unprivileged user with a read-only root filesystem, without extra privileges. You can change the published bind address or port in `.env`, but **use HTTPS or a VPN/SSH tunnel** for any access outside the local host.
+`compose.yaml` exposes only `127.0.0.1:8088` on the host by default, and uses a persistent `panel-data` volume for `session.key`, saved node metadata, user-added tokens, panel preferences **and the binary 30-day metric/event archive**. Docker build needs no installed Go toolchain on the host. The container runs as an unprivileged user with a read-only root filesystem, without extra privileges. You can change the published bind address or port in `.env`, but **use HTTPS or a VPN/SSH tunnel** for any access outside the local host.
 
 For three servers, set:
 
@@ -108,7 +107,7 @@ Token/password variables are read from the container environment, **not stored a
 ## TOML / environment correspondence
 
 | TOML setting | Environment override | Meaning |
-|---|---|---|
+| --- | --- | --- |
 | `panel.listen` | `EASYDNS_UI_LISTEN` | Host:port the panel listens on |
 | `panel.username` | `EASYDNS_UI_USERNAME` | Browser login name |
 | `panel.password` | `EASYDNS_UI_PASSWORD` | Browser login password (16+ characters) |
@@ -116,7 +115,8 @@ Token/password variables are read from the container environment, **not stored a
 | `panel.session_key_file` | `EASYDNS_UI_SESSION_KEY_FILE` | Persisted signing secret |
 | `panel.session_auto` | `EASYDNS_UI_SESSION_AUTO` | Create the signing secret when absent (Docker) |
 | `panel.cookie_secure` | `EASYDNS_UI_COOKIE_SECURE` | Secure cookie for HTTPS browsers |
-| `panel.nodes_dir` | `EASYDNS_UI_NODES_DIR` | Writable panel state directory |
+| `panel.nodes_dir` | `EASYDNS_UI_NODES_DIR` | Writable persistent panel state directory (`history.edkv`) |
+| `panel.retention_days` | `EASYDNS_UI_RETENTION_DAYS` | Metric, AXFR/IXFR and admin-audit history lifetime; default 30, range 1–365 days |
 | `api.url` | `EASYDNS_API_URL` | Primary/local EasyDNS REST base URL |
 | `api.socket` | `EASYDNS_API_SOCKET` | Unix control socket instead of TCP |
 | `api.token` | `EASYDNS_API_TOKEN` | Primary/local EasyDNS bearer token |
@@ -138,7 +138,7 @@ CSS, JavaScript and SVG files are embedded in the Go binary. **Every build** emb
 /static/charts.7b0280fef17ab999.js
 ```
 
-The examples above are schematic, not literal build outputs. HTML references the generated filenames. Old unhashed addresses such as `/static/app.css` return 404. Assets are served with `Cache-Control: public, max-age=31536000, immutable`. The version remains **0.1.1**; cache invalidation works through the **filename**, not `?v=` or another query parameter. The Dockerfile and `scripts/build_deb.sh`/`scripts/build-deb.sh` supply a build ID; set `BUILD_ID`/`--build-id` when you need a specific unique deployment stamp.
+The examples above are schematic, not literal build outputs. HTML references the generated filenames. Old unhashed addresses such as `/static/app.css` return 404. Assets are served with `Cache-Control: public, max-age=31536000, immutable`. The version remains **0.1.4**; cache invalidation works through the **filename**, not `?v=` or another query parameter. The Dockerfile and `scripts/build_deb.sh`/`scripts/build-deb.sh` supply a build ID; set `BUILD_ID`/`--build-id` when you need a specific unique deployment stamp.
 
 ## API and operational limits
 
@@ -147,3 +147,7 @@ No native EasyDNS endpoints were added. Each configured server uses its **own ex
 ### Configuration-managed server labels
 
 Server names, API URLs and roles declared in `[[servers]]` or environment server slots are read-only in the web inventory. The inventory shows `LOCAL` and `REMOTE`, never a configuration-source badge. The panel displays the configured role but offers no editor or Remove action for such nodes; edit the TOML file or `.env` and restart instead. Servers added from the UI continue to support changing their topology label and removing their connection. The local role is also read-only when `multiserver.local_role` or `EASYDNS_UI_LOCAL_ROLE` explicitly defines it.
+
+## Persistent history and backup
+
+The private panel store is `/var/lib/easydns-ui/history.edkv`; both Docker volumes and normal Debian upgrades retain it. `EASYDNS_UI_RETENTION_DAYS` overrides `[panel] retention_days`. The panel writes 15-second metric samples plus captured transfer and audit events to this binary append-only KV database (no SQLite dependency), and compacts expired entries daily. Before copying the database for a backup, stop the panel to obtain a consistent file. Only new measurements and events still exposed by EasyDNS REST can be collected; server downtime and expired in-memory events are not reconstructed. See [HISTORY-STORAGE.md](HISTORY-STORAGE.md).

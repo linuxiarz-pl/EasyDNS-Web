@@ -14,7 +14,9 @@ import (
 
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/config"
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/multiserver"
+	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/statekv"
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/telemetry"
+	"path/filepath"
 )
 
 var Version = "dev"
@@ -38,15 +40,36 @@ func New(cfg config.Config) (*Server, error) {
 	if err := registry.ApplyEnvironment(localName, localRole, cfg.Servers); err != nil {
 		return nil, fmt.Errorf("environment-managed servers: %w", err)
 	}
+	if cfg.RetentionDays == 0 {
+		cfg.RetentionDays = 30
+	}
+	var db *statekv.DB
+	if cfg.NodesDir != "" {
+		db, err = statekv.Open(filepath.Join(cfg.NodesDir, "history.edkv"))
+		if err != nil {
+			return nil, fmt.Errorf("open durable history: %w", err)
+		}
+		if err = registry.AttachStore(db, time.Duration(cfg.RetentionDays)*24*time.Hour); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("restore durable history: %w", err)
+		}
+	}
 	local, client, history := registry.Default()
 	ts, err := loadTemplates()
 	if err != nil {
+		if db != nil {
+			db.Close()
+		}
 		return nil, err
 	}
-	return &Server{cfg: cfg, api: client, telemetry: history, auth: a, templates: ts, nodes: registry, selectedNode: local}, nil
+	return &Server{cfg: cfg, api: client, telemetry: history, auth: a, templates: ts, nodes: registry, selectedNode: local, historyDB: db, retentionDays: cfg.RetentionDays}, nil
 }
 func (s *Server) Run(ctx context.Context) error {
 	go s.nodes.Run(ctx)
+	if s.historyDB != nil {
+		go s.captureEvents(ctx)
+		go s.compactHistory(ctx)
+	}
 	httpServer := &http.Server{Addr: s.cfg.Listen, Handler: s.Handler(), ReadHeaderTimeout: 7 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 80 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 1 << 20}
 	go func() {
 		<-ctx.Done()
@@ -61,6 +84,9 @@ func (s *Server) Run(ctx context.Context) error {
 		return "tcp"
 	}())
 	err := httpServer.ListenAndServe()
+	if s.historyDB != nil {
+		_ = s.historyDB.Close()
+	}
 	if err == http.ErrServerClosed {
 		return nil
 	}
@@ -153,6 +179,8 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 		s.zoneCreateForm(w, r, false)
 	case r.URL.Path == "/zones/import" && r.Method == "GET":
 		s.zoneCreateForm(w, r, true)
+	case r.URL.Path == "/zones/secondary" && r.Method == "GET":
+		s.zoneSecondaryForm(w, r)
 	case r.URL.Path == "/zones" && r.Method == "POST":
 		s.zoneCreate(w, r)
 	case r.URL.Path == "/query" && r.Method == "GET":
@@ -163,22 +191,44 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 		s.upstreamForm(w, r)
 	case r.URL.Path == "/upstreams" && r.Method == "POST":
 		s.upstreamCreate(w, r)
+	case strings.HasPrefix(r.URL.Path, "/upstreams/"):
+		s.upstreamAction(w, r)
 	case r.URL.Path == "/policies" && r.Method == "GET":
 		s.policies(w, r)
 	case r.URL.Path == "/policies" && r.Method == "POST":
 		s.policiesSave(w, r)
 	case r.URL.Path == "/views" && r.Method == "GET":
 		s.policiesReadOnly(w, r, "views")
+	case r.URL.Path == "/views/new" && r.Method == "GET":
+		s.viewForm(w, r, "")
+	case strings.HasPrefix(r.URL.Path, "/views/"):
+		s.viewAction(w, r)
+	case r.URL.Path == "/views" && r.Method == "POST":
+		s.viewSave(w, r)
 	case r.URL.Path == "/acl" && r.Method == "GET":
 		s.policiesReadOnly(w, r, "acl")
+	case r.URL.Path == "/acl/new" && r.Method == "GET":
+		s.aclForm(w, r, "")
+	case strings.HasPrefix(r.URL.Path, "/acl/"):
+		s.aclAction(w, r)
+	case r.URL.Path == "/acl" && r.Method == "POST":
+		s.aclSave(w, r)
 	case r.URL.Path == "/rate-limiting" && r.Method == "GET":
 		s.policiesReadOnly(w, r, "rate")
+	case r.URL.Path == "/rate-limiting/edit" && r.Method == "GET":
+		s.rateLimitForm(w, r)
+	case r.URL.Path == "/rate-limiting" && r.Method == "POST":
+		s.rateLimitSave(w, r)
+	case r.URL.Path == "/rate-limiting/reset" && r.Method == "POST":
+		s.rateLimitReset(w, r)
 	case r.URL.Path == "/blocklists" && r.Method == "GET":
 		s.blocklists(w, r)
 	case r.URL.Path == "/blocklists/new" && r.Method == "GET":
 		s.blockForm(w, r)
 	case r.URL.Path == "/blocklists" && r.Method == "POST":
 		s.blockCreate(w, r)
+	case strings.HasPrefix(r.URL.Path, "/blocklists/rules/"):
+		s.blockRuleAction(w, r)
 	case r.URL.Path == "/cache" && r.Method == "GET":
 		s.cache(w, r)
 	case r.URL.Path == "/cache/flush" && r.Method == "POST":
@@ -191,6 +241,8 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 		s.status(w, r)
 	case r.URL.Path == "/configuration" && r.Method == "GET":
 		s.configuration(w, r)
+	case r.URL.Path == "/configuration/diagnostics" && r.Method == "GET":
+		s.apiDiagnostics(w, r)
 	case r.URL.Path == "/configuration/multi-server" && r.Method == "POST":
 		s.multiServerPreference(w, r)
 	case r.URL.Path == "/configuration/reload" && r.Method == "POST":
@@ -237,11 +289,15 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, page, title, sub
 func notice(n string) (string, string) {
 	switch n {
 	case "zone-created":
-		return "Primary zone created successfully.", "ok"
+		return "Zone created successfully.", "ok"
+	case "zone-settings":
+		return "Zone configuration updated and reloaded.", "ok"
 	case "zone-deleted":
 		return "API-managed zone deleted.", "ok"
 	case "zone-replaced":
-		return "Zone contents replaced; the zone serial was updated.", "ok"
+		return "Zone contents saved to the authoritative file; serial updated and active zone published.", "ok"
+	case "zone-unchanged":
+		return "No changes detected in the submitted zone file; nothing was written.", "warn"
 	case "record-added":
 		return "DNS record created.", "ok"
 	case "record-updated":
@@ -254,10 +310,30 @@ func notice(n string) (string, string) {
 		return "Secondary synchronization request completed.", "ok"
 	case "upstream-added":
 		return "Upstream added and configuration reloaded.", "ok"
+	case "upstream-updated":
+		return "API-managed upstream updated.", "ok"
+	case "upstream-deleted":
+		return "API-managed upstream removed.", "ok"
 	case "policy-updated":
 		return "Supported policy settings saved.", "ok"
 	case "rule-added":
 		return "Block rule added.", "ok"
+	case "rule-updated":
+		return "Block rule updated.", "ok"
+	case "rule-deleted":
+		return "Block rule removed.", "ok"
+	case "acl-saved":
+		return "API-managed ACL saved.", "ok"
+	case "acl-deleted":
+		return "API-managed ACL deleted.", "ok"
+	case "view-saved":
+		return "API-managed view saved.", "ok"
+	case "view-deleted":
+		return "API-managed view deleted.", "ok"
+	case "rate-saved":
+		return "DNS rate limits saved and reloaded.", "ok"
+	case "rate-reset":
+		return "DNS rate limits restored from configuration files.", "ok"
 	case "cache-flushed":
 		return "Cache invalidation completed.", "ok"
 	case "reloaded":
@@ -297,10 +373,18 @@ func (s *Server) telemetryJSON(w http.ResponseWriter, r *http.Request) {
 	}
 	smp, errText, last := s.telemetry.Snapshot()
 	window := telemetry.ParseWindow(r.URL.Query().Get("range"), r.URL.Query().Get("step"), time.Now().UTC())
+	if window.Span > telemetry.MaxHistory && s.historyDB != nil {
+		var err error
+		smp, err = s.telemetry.Since(window.From)
+		if err != nil {
+			errText = "Cannot read persistent metrics: " + err.Error()
+			smp = nil
+		}
+	}
 	smp = telemetry.WindowSamples(smp, window)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(map[string]any{"samples": smp, "error": errText, "lastPoll": last, "intervalSeconds": int(telemetry.PollInterval / time.Second), "range": window.Range, "step": window.Step, "stepSeconds": window.StepSeconds, "from": window.From, "to": window.To, "retentionHours": 24})
+	_ = json.NewEncoder(w).Encode(map[string]any{"samples": smp, "error": errText, "lastPoll": last, "intervalSeconds": int(telemetry.PollInterval / time.Second), "range": window.Range, "step": window.Step, "stepSeconds": window.StepSeconds, "from": window.From, "to": window.To, "retentionHours": s.retentionDays * 24, "persistent": s.historyDB != nil})
 }
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.auth.parseSession(r); ok {

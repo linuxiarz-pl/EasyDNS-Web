@@ -176,3 +176,14 @@
 #server-inventory:target{border-color:#81a986}
 .server-inventory-row:target td{background:#1b2b20;border-top:1px solid #8dbc8e;border-bottom:1px solid #8dbc8e}
 @media(max-width:540px){.record-dnssec-toggle{flex:1 1 100%;width:100%;justify-content:flex-start}}
+
+/* Consistent creation actions and structured DNSSEC presentation. */
+.toolbar-end{flex-wrap:wrap;justify-content:flex-end}
+.toolbar-end>a.btn-ui{min-height:36px;padding:8px 13px;font-size:12px}
+.dnssec-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:19px}
+.dnssec-summary>div{border:1px solid var(--line);background:var(--field);padding:13px;min-width:0}
+.dnssec-summary small{display:block;color:var(--muted);font-size:10px;letter-spacing:.35px;margin-bottom:6px}
+.dnssec-summary strong{display:block;font-size:14px;overflow-wrap:anywhere}
+.dnssec-ds{background:#101812;border:1px solid var(--line);padding:11px;margin:6px 0;overflow-wrap:anywhere;user-select:text}
+@media(max-width:850px){.dnssec-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){.toolbar-end>a.btn-ui{flex:1 1 auto}.dnssec-summary{grid-template-columns:1fr}}

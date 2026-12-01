@@ -16,7 +16,7 @@ type Window struct {
 }
 
 func ParseWindow(rangeValue, stepValue string, now time.Time) Window {
-	spans := map[string]time.Duration{"15m": 15 * time.Minute, "1h": time.Hour, "6h": 6 * time.Hour, "12h": 12 * time.Hour, "24h": 24 * time.Hour}
+	spans := map[string]time.Duration{"15m": 15 * time.Minute, "1h": time.Hour, "6h": 6 * time.Hour, "12h": 12 * time.Hour, "24h": 24 * time.Hour, "7d": 7 * 24 * time.Hour, "30d": 30 * 24 * time.Hour}
 	span, ok := spans[rangeValue]
 	if !ok {
 		rangeValue = "24h"
@@ -33,8 +33,12 @@ func ParseWindow(rangeValue, stepValue string, now time.Time) Window {
 			bucket = 15 * time.Second
 		case span <= 6*time.Hour:
 			bucket = time.Minute
-		default:
+		case span <= 24*time.Hour:
 			bucket = 5 * time.Minute
+		case span <= 7*24*time.Hour:
+			bucket = 15 * time.Minute
+		default:
+			bucket = time.Hour
 		}
 	} else if !ok {
 		stepValue = "auto"
@@ -45,6 +49,13 @@ func ParseWindow(rangeValue, stepValue string, now time.Time) Window {
 		if span <= time.Hour {
 			bucket = 15 * time.Second
 		}
+	}
+	// Bound a long-range response even when a client asks for raw 15 s data.
+	if span > 7*24*time.Hour && bucket < 15*time.Minute {
+		bucket = 15 * time.Minute
+	}
+	if span > 24*time.Hour && bucket < 5*time.Minute {
+		bucket = 5 * time.Minute
 	}
 	if bucket < PollInterval {
 		bucket = PollInterval

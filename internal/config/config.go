@@ -38,6 +38,7 @@ type Config struct {
 	LocalRoleExplicit   bool
 	AllowInsecureHTTP   bool
 	NodesDir            string
+	RetentionDays       int
 	LocalName           string
 	LocalRole           string
 	Servers             []ServerSeed
@@ -76,6 +77,7 @@ func Load() (Config, error) {
 		SessionKeyFile: "/etc/easydns-ui/session.key",
 		Username:       "admin",
 		NodesDir:       "/var/lib/easydns-ui",
+		RetentionDays:  30,
 		LocalName:      "Local EasyDNS",
 		LocalRole:      "primary",
 	}
@@ -106,6 +108,20 @@ func Load() (Config, error) {
 	c.SessionKeyFile = env("EASYDNS_UI_SESSION_KEY_FILE", c.SessionKeyFile)
 	c.Username = env("EASYDNS_UI_USERNAME", c.Username)
 	c.NodesDir = env("EASYDNS_UI_NODES_DIR", c.NodesDir)
+	if v := strings.TrimSpace(os.Getenv("EASYDNS_UI_RETENTION_DAYS")); v != "" {
+		n, e := strconv.Atoi(v)
+		if e != nil {
+			return c, fmt.Errorf("invalid EASYDNS_UI_RETENTION_DAYS: must be 1..365")
+		}
+		c.RetentionDays = n
+	}
+	if c.RetentionDays < 1 || c.RetentionDays > 365 {
+		return c, errors.New("panel history retention must be 1..365 days")
+	}
+	if c.NodesDir != "" && !strings.HasPrefix(c.NodesDir, "/") {
+		return c, errors.New("panel state directory must be absolute")
+	}
+
 	c.LocalName = env("EASYDNS_UI_LOCAL_NAME", c.LocalName)
 	c.LocalRole = env("EASYDNS_UI_LOCAL_ROLE", c.LocalRole)
 	if value, ok := os.LookupEnv("EASYDNS_UI_LOCAL_ROLE"); ok && strings.TrimSpace(value) != "" {

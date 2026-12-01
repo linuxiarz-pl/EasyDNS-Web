@@ -87,17 +87,48 @@ type Zone struct {
 	Config         ZoneConfig     `json:"config"`
 	JournalEntries int            `json:"journal_entries"`
 	DNSSEC         map[string]any `json:"dnssec"`
+	APIManaged     bool           `json:"api_managed"`
+	SettingsETag   string         `json:"settings_etag"`
 }
+
+// Secondary transfer client settings. The TSIG key here signs outbound
+// SOA/IXFR/AXFR requests; transfer_tsig_key on ZoneConfig authorizes inbound transfers.
+type TransferClientConfig struct {
+	Prefer       string  `json:"prefer"`
+	FallbackAXFR bool    `json:"fallback_axfr"`
+	TSIGKey      *string `json:"tsig_key"`
+	Timeout      string  `json:"timeout"`
+	MaxRecords   uint64  `json:"max_records"`
+}
+
+type ConfigIssue struct {
+	Severity string `json:"severity"`
+	Path     string `json:"path"`
+	Message  string `json:"message"`
+}
+type ConfigPreflight struct {
+	Valid    bool          `json:"valid"`
+	Errors   int           `json:"errors"`
+	Warnings int           `json:"warnings"`
+	Issues   []ConfigIssue `json:"issues"`
+}
+
 type ZoneConfig struct {
-	Name        string         `json:"name"`
-	Type        string         `json:"type"`
-	Notify      []string       `json:"notify"`
-	TransferACL []string       `json:"transfer_acl"`
-	Primaries   []string       `json:"primaries"`
-	File        *string        `json:"file"`
-	DNSSEC      map[string]any `json:"dnssec"`
-	Transfer    any            `json:"transfer"`
-	Views       []string       `json:"views"`
+	Name            string               `json:"name"`
+	Type            string               `json:"type"`
+	Notify          []string             `json:"notify"`
+	TransferACL     []string             `json:"transfer_acl"`
+	Primaries       []string             `json:"primaries"`
+	File            *string              `json:"file"`
+	DNSSEC          map[string]any       `json:"dnssec"`
+	Transfer        TransferClientConfig `json:"transfer"`
+	JournalSize     uint64               `json:"journal_size"`
+	UpdateKeys      []string             `json:"update_keys"`
+	UpdateACL       []string             `json:"update_acl"`
+	Views           []string             `json:"views"`
+	AllowNotify     []string             `json:"allow_notify"`
+	TransferTSIGKey *string              `json:"transfer_tsig_key"`
+	NotifyTSIGKey   *string              `json:"notify_tsig_key"`
 }
 
 func (z Zone) IsPrimary() bool   { return strings.EqualFold(z.Kind, "primary") }
@@ -163,8 +194,10 @@ type UpstreamGroup struct {
 	Servers  []Upstream `json:"servers"`
 }
 type Upstream struct {
-	Address string        `json:"address"`
-	Stats   UpstreamStats `json:"stats"`
+	ID       string        `json:"id"`
+	Address  string        `json:"address"`
+	Editable bool          `json:"editable"`
+	Stats    UpstreamStats `json:"stats"`
 }
 type UpstreamStats struct {
 	Queries             uint64   `json:"queries"`
@@ -198,10 +231,19 @@ type Blocklists struct {
 	State          map[string]map[string]any `json:"state"`
 }
 type Policies struct {
+	APIManagedACLs          []string         `json:"api_managed_acls"`
+	APIManagedViews         []string         `json:"api_managed_views"`
+	RateLimitOverridden     bool             `json:"rate_limit_overridden"`
 	RecursionAllowedClients []string         `json:"recursion_allowed_clients"`
 	ACLs                    map[string]any   `json:"acls"`
 	Views                   []map[string]any `json:"views"`
 	RateLimit               map[string]any   `json:"rate_limit"`
 	Policy                  map[string]any   `json:"policy"`
 	APIAllowedClients       []string         `json:"api_allowed_clients"`
+}
+
+// BlockRule is always an API-owned rule. External blocklist feeds are not editable.
+type BlockRule struct {
+	ID   string `json:"id"`
+	Rule string `json:"rule"`
 }
