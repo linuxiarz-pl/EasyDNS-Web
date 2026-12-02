@@ -88,5 +88,22 @@ func (s *Server) apiDiagnostics(w http.ResponseWriter, r *http.Request) {
 	} else {
 		d.Preflight = &preflight
 	}
+	// EasyDNS 0.1.9 implements logging routes but does not publish them in its
+	// native OpenAPI path list. Probe the read-only overview separately rather
+	// than falsely labeling working logging endpoints as "Missing".
+	var logging struct {
+		ResolverQuery  map[string]any `json:"resolver_query"`
+		ResolverStatus map[string]any `json:"resolver_status"`
+		ZoneQuery      map[string]any `json:"zone_query"`
+		ZoneStatus     map[string]any `json:"zone_status"`
+	}
+	if err := s.get(r.Context(), "/api/v1/logging", &logging); err != nil {
+		d.LoggingAPIMessage = "Cannot read query-logging overview: " + err.Error()
+	} else if logging.ResolverQuery == nil || logging.ResolverStatus == nil || logging.ZoneQuery == nil || logging.ZoneStatus == nil {
+		d.LoggingAPIMessage = "Selected EasyDNS server does not expose both 0.1.9 query-logging streams."
+	} else {
+		d.LoggingAPISupported = true
+		d.LoggingAPIMessage = "Resolver-query and zone-query configuration and status are available. History access still requires an administrator token."
+	}
 	s.render(w, r, "api-diagnostics", "API diagnostics", "Inspect the selected server's advertised REST contract and check its on-disk configuration without reloading.", "configuration", "SYSTEM / CONFIGURATION / API DIAGNOSTICS", d)
 }

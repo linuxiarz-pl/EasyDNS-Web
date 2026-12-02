@@ -16,7 +16,7 @@
 </div>
 <div class="chart-grid triple">
  {{template "metric_chart" (chart "queries" "Query rate" "Recursive and authoritative requests per second")}}
- {{template "metric_chart" (chart "cache" "Cache hit ratio" "Share of hits among observed cache lookups")}}
+ {{template "metric_chart" (chart "cache" "Resolver cache hit ratio" "Resolver cache only; no lookups = undefined")}}
  {{template "metric_chart" (chart "latency" "Resolver latency" "p50, p95 and p99 · observed milliseconds")}}
 </div>
 <div class="chart-grid triple">

@@ -92,10 +92,15 @@
     const card=canvas.closest('.chart-card');
     const ownRange=card?.querySelector('[data-chart-range]')?.value || 'global';
     const ownStep=card?.querySelector('[data-chart-step]')?.value || 'global';
-    return {
-      range: ownRange==='global' ? globalRange?.value || '24h' : ownRange,
-      step: ownStep==='global' ? globalStep?.value || 'auto' : ownStep
-    };
+    const range = ownRange==='global' ? globalRange?.value || '24h' : ownRange;
+    let step = ownStep==='global' ? globalStep?.value || 'auto' : ownStep;
+    // Resolver-cache reads can be sparse even when authoritative QPS is high.
+    // For the inherited Auto setting use a *measured* 1-minute bucket rather
+    // than a series of undefined 15-second ratios (0 hits / 0 misses).
+    // An explicitly selected 15 s interval is always respected.
+    if (canvas.dataset.dnsChart==='cache' && ownStep==='global' && step==='auto' &&
+        (range==='15m' || range==='1h')) step='1m';
+    return {range,step};
   }
   function asPoints(samples,key) {
     return (Array.isArray(samples)?samples:[]).map(s=>{
@@ -164,9 +169,11 @@
     for(const f of [0,.25,.5,.75,1]) ctx.fillText(timeLabel(span,f),p.left+w*f,height-8);
     if(observed.length===0) {
       ctx.font='11px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle=PALETTE.muted;
-      ctx.fillText('No measured samples in this time range',width/2,height/2-5);
+      const hasSamples=allSeries.some(s=>s.points.some(p=>p.time>=from&&p.time<=to));
+      const cacheWithoutLookups=canvas.dataset.dnsChart==='cache' && hasSamples;
+      ctx.fillText(cacheWithoutLookups?'No defined resolver-cache ratio':'No measured values in this time range',width/2,height/2-5);
       ctx.font='10px ui-monospace,Consolas,monospace';
-      ctx.fillText('No archived measurements for this period',width/2,height/2+12);
+      ctx.fillText(cacheWithoutLookups?'No cache lookups, counter reset or missing polls':'No archived measurements for this period',width/2,height/2+12);
       return;
     }
     const maxGap=Math.max(37000,(info.data.stepSeconds||15)*2500);
@@ -226,7 +233,10 @@
     note.className='chart-sampling-note';
     const num=series.length?Math.max(...series.map(s=>s.points.length)):0;
     const sec=info?.data.stepSeconds || 15;
-    note.textContent=`${num} measured points · ${sec<60?`${sec}s`:sec<3600?`${sec/60}min`:`${sec/3600}h`} buckets${info?.data.error?' · API poll failed':''}`;
+    const undefinedCount = series.reduce((n,s)=>n+s.points.filter(p=>p.value===null).length,0);
+    const gaps = canvas.dataset.dnsChart==='cache' && undefinedCount
+      ? ` · ${undefinedCount} undefined cache ratios (no lookups/reset)` : '';
+    note.textContent=`${num} samples · ${sec<60?`${sec}s`:sec<3600?`${sec/60}min`:`${sec/3600}h`} buckets${gaps}${info?.data.error?' · API poll failed':''}`;
     foot.append(note);
   }
   async function poll() {

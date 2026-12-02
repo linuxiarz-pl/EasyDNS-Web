@@ -17,6 +17,8 @@ func TestContractAndPreflightForSelectedServer(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/v1/openapi.json":
 			fmt.Fprint(w, `{"info":{"version":"0.1.6"},"paths":{"/api/v1/status":{"get":{}},"/api/v1/zones":{"post":{}},"/api/v1/zones/{zone}/settings":{"put":{}},"/api/v1/config/check":{"get":{}}}}`)
+		case "/api/v1/logging":
+			fmt.Fprint(w, `{"resolver_query":{"enabled":false},"resolver_status":{"enabled":false,"active":false},"zone_query":{"enabled":false},"zone_status":{"enabled":false,"active":false}}`)
 		case "/api/v1/config/check":
 			fmt.Fprint(w, `{"valid":false,"errors":1,"warnings":1,"issues":[{"severity":"error","path":"zones[0].name","message":"invalid zone name"},{"severity":"warning","path":"recursion.allowed_clients","message":"broad client network"}]}`)
 		default:
@@ -28,12 +30,12 @@ func TestContractAndPreflightForSelectedServer(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("diagnostics status %d: %s", w.Code, w.Body.String())
 	}
-	for _, want := range []string{"API contract coverage", "0.1.6", "4 / 41", "Missing", "zones[0].name", "invalid zone name", "broad client network", "Configuration preflight"} {
+	for _, want := range []string{"API contract coverage", "0.1.6", "4 / 41", "Missing", "zones[0].name", "invalid zone name", "broad client network", "Configuration preflight", "Query logging API (runtime)", "Both streams detected"} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("diagnostics did not show %q", want)
 		}
 	}
-	if calls["/api/v1/config/check"] != 1 || calls["/api/v1/openapi.json"] != 1 || len(calls) != 2 {
+	if calls["/api/v1/config/check"] != 1 || calls["/api/v1/openapi.json"] != 1 || calls["/api/v1/logging"] != 1 || len(calls) != 3 {
 		t.Fatalf("diagnostics should call two read-only endpoints once: %v", calls)
 	}
 	if strings.Contains(w.Body.String(), "generated-admin-token") {

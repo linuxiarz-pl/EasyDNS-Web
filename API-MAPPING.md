@@ -28,6 +28,11 @@ The Go panel accesses a selected EasyDNS instance via REST v1 using server-side 
 | API block rules | GET `/blocklists/rules`, POST `/blocklists`, PUT/DELETE `/blocklists/rules/{id}` | List/create/edit/delete API-owned rules |
 | Cache stats / flush | GET/DELETE `/cache` | Full flush or domain-specific |
 | Query diagnostics | GET `/query?name=&type=` | One live test query, not historical query log |
+| DNS logging overview | GET `/logging` | Separate `resolver_query`, `resolver_status`, `zone_query`, `zone_status`; independent application-logging summary |
+| Resolver query logs | GET `/logging/resolver-query?limit=&cursor=&qname=&qtype=&client=&rcode=&decision=&source=`, PUT `/logging/resolver-query` | Bounded tail (admin only), full stream-specific `QueryLoggingConfig` update |
+| Authoritative-zone query logs | GET `/logging/zone-query?limit=&cursor=&qname=&qtype=&client=&rcode=&decision=&source=`, PUT `/logging/zone-query` | Independent authoritative stream, including fast-path/packet-cache hits; bounded tail (admin only) |
+| Query log controls | POST `/logging/{resolver-query|zone-query}/enable`, `/disable`, `/reopen` | Stream-specific runtime controls, no DNS listener restart |
+| Query log status | GET `/logging/{resolver-query|zone-query}/status` | Native per-stream `enabled` versus `active`, worker, queue and file counters (also returned by `/logging`) |
 | Audit | GET `/audit?n=` | Administrative operations only |
 | Configuration hot reload | POST `/config/reload` | Validates and swaps live config; rejects invalid settings; renders `zone_errors` and `restart_required` warnings |
 | API diagnostics and preflight | GET `/openapi.json`, GET `/config/check` | Read advertised route/method matrix and validate on-disk configuration without modifying runtime |
@@ -41,9 +46,9 @@ The Go panel accesses a selected EasyDNS instance via REST v1 using server-side 
 - API mutations require the native admin role; Go sessions additionally require valid CSRF, explicit confirmation for deletion and safe server selection.
 - File-owned zone, ACL, view and upstream definitions cannot be overwritten by the overlay REST methods. Invalid configuration causes rollback of the API overlay on disk. Overlay read errors never silently reset it to empty.
 - The zone settings form sends `If-Match: <settings_etag>` to detect concurrent changes; DNS record updates continue to use their separate SOA serial ETag.
-- The compatibility matrix checks advertised OpenAPI methods (not successful invocation). The read-only config preflight does not replace runtime reload and live DNS tests.
+- The OpenAPI compatibility matrix checks advertised methods; EasyDNS 0.1.9 currently omits logging routes from its OpenAPI inventory, so the panel performs a separate read-only `GET /logging` runtime probe for both streams. This does not verify mutation privileges or admin-only tail access. Configuration preflight does not replace runtime reload and live DNS tests.
 - Secondary creation does not grant transfer permissions on the remote Primary. Configure that installation separately.
-- TSIG key names can be referenced, but secret creation/rotation is intentionally external. DNSSEC key generation, OS process lifecycle, query-history collection, orchestration/cluster state and restart-required listener changes are not covered by this CRUD surface.
+- TSIG key names can be referenced, but secret creation/rotation is intentionally external. DNSSEC key generation, OS process lifecycle, long-term query-history database/search, orchestration/cluster state and restart-required listener changes are not covered by this CRUD surface.
 - `GET /zones/{zone}/file` returns an editable normalized snapshot, not original comments, include directives or raw filesystem data. DNSSEC-signed primaries export unsigned source (not published signatures). After editing, `PUT /zones/{zone}` persists SOA parameters and non-SOA records, automatically increments an unchanged serial or accepts an explicitly newer serial, then re-signs if applicable.
 
 The superseded negative endpoint list is replaced by [API-GAPS.md](API-GAPS.md), and native endpoint semantics are documented in the Rust repository under `docs/api.md`.
@@ -54,3 +59,11 @@ The superseded negative endpoint list is replaced by [API-GAPS.md](API-GAPS.md),
 - `POST/PUT/DELETE /zones/{zone}/records` guards concurrent edits at the final write commit; panel retains unsaved form input on HTTP 412.
 - `PUT/DELETE /policies/acls/{name}` and `/policies/views/{name}` return HTTP 409 when a file-owned object shadows the API overlay. `GET /policies` exposes `shadowed_api_acls` and `shadowed_api_views`.
 - DNSSEC primary saves and Secondary AXFR/IXFR operations return errors if signed-cache or transfer snapshot persistence fails.
+
+## DNS query-log contract (EasyDNS 0.1.9 / Web 0.1.6)
+
+- The UI stream selector maps strictly to `/api/v1/logging/resolver-query` and `/api/v1/logging/zone-query`. The obsolete `/api/v1/logging/query`, `/api/v1/logging/zones` and `PUT /api/v1/logging` routes are **not** used.
+- Each config form loads the matching object from `GET /logging`, keeps the unedited queue, batch, flush, and enabled settings, and sends that complete object to the matching stream-specific `PUT` route. The control buttons use the same stream's `POST /enable`, `/disable` and `/reopen`.
+- Tail requests are server-side, admin-only, maximum 50 records per panel page (native maximum 200), and retain stream and filter parameters in opaque `next_cursor` pagination. `rotated` is shown to the operator. Text and JSONL rows are HTML-escaped.
+- A stream may report `enabled: true` but `active: false` when none of its event categories are selected; this is intentional idle mode. The authoritative stream has separate default categories and never falls back to the resolver logger.
+- The panel does not store or index DNS query logs. OS-level rotation and access permissions remain the DNS server administrator's responsibility; application diagnostics and `/audit` are not DNS query logs.

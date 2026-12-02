@@ -1,0 +1,13 @@
+{{define "content"}}
+<section class="panel mt-panel">
+  <div class="panel-head"><h2>Confirm permanent deletion</h2></div>
+  <div class="form-body">
+    <p>Enter <strong class="mono">{{index .Data.Form "id"}}</strong> to confirm. This action removes the server-side {{if eq .Data.Action "source"}}blocklist source{{else}}client policy{{end}}.</p>
+    <form method="post" action="{{index .Data.Form "target"}}">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <div class="field-row"><label class="field-label" for="confirm-name">Exact identifier</label><input id="confirm-name" class="field mono" name="confirm" required autocomplete="off"></div>
+      <div class="form-actions"><a class="btn-ui" href="{{index .Data.Form "back"}}">Cancel</a><button type="submit" class="btn-ui btn-primary-ui">Delete permanently</button></div>
+    </form>
+  </div>
+</section>
+{{end}}

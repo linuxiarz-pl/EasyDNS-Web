@@ -4,7 +4,7 @@
 
 ## Pokrycie API i panelu
 
-| Obszar | EasyDNS 0.1.7 | EasyDNS Web 0.1.4 |
+| Obszar | EasyDNS (API bazowe 0.1.7, logowanie 0.1.9) | EasyDNS Web (bazowo 0.1.4, logowanie 0.1.6) |
 | --- | --- | --- |
 | Strefy Primary i Secondary | POST /zones; GET /zones/{zone} | Utwórz Primary, import, Secondary; synchronizuj Secondary |
 | Konfiguracja strefy API-owned | PUT /zones/{zone}/settings | ACL transferu, NOTIFY, primaries, allow_notify, views, TSIG; ustawienia AXFR/IXFR dla Secondary, dziennik IXFR i uwierzytelnione DDNS dla Primary, ochronny settings ETag/If-Match |
@@ -15,6 +15,7 @@
 | DNS rate limit | PUT/DELETE /policies/rate-limit | Edytuj pełną konfigurację, przywróć ustawienia z pliku |
 | Blocklist rule | GET /blocklists/rules; PUT/DELETE /rules/{id} | Lista i edycja/usuwanie API-owned reguł |
 | Diagnostyka zgodności | GET /openapi.json; GET /config/check | Wybierany serwer, macierz metod REST i walidacja konfiguracji bez przeładowania |
+| Query logging | GET /logging, GET/PUT /logging/{resolver-query\|zone-query}, GET /status, POST /enable\|disable\|reopen | Niezależne formularze obu strumieni, status `enabled`/`active`, filtrowanie i ograniczona historia z kursorem; odczyt logów wymaga administratora |
 
 ## Kontrola zmian i integralności
 
@@ -28,7 +29,7 @@
 - **Własność konfiguracji:** API modyfikuje `api-overlay.yaml`; nie nadpisuje zasobów z `config.yaml` ani `include:`. Nowa strefa Primary tworzy także plik ze strefą; Secondary pobiera zawartość przez AXFR/IXFR. Strefy z plików źródłowych są tylko do odczytu w edytorze konfiguracji.
 - **Źródło danych:** eksport zawiera bieżące rekordy ze znormalizowanej strefy, nie oryginalny plik z komentarzami i `$INCLUDE`.
 - **Bezpieczeństwo:** TSIG key refs to nazwy już istniejących kluczy; sekretów, rotacji kluczy, tokenów zdalnych ani certyfikatów TLS nie wystawiamy w przeglądarce ani jako edytowalne pola.
-- **Infrastruktura:** API nie realizuje tworzenia natywnego klastra DNS, wyboru lidera, kworum, orkiestracji stref na zdalnych instalacjach, zmiany listenerów/restartu procesu, zarządzania DNSSEC signing key lifecycle, historii zapytań DNS, per-zone QPS czy ETA transferu. Wiele tych funkcji wymaga odrębnych podsystemów, a nie samego REST endpointu.
+- **Infrastruktura:** API nie realizuje tworzenia natywnego klastra DNS, wyboru lidera, kworum, orkiestracji stref na zdalnych instalacjach, zmiany listenerów/restartu procesu, zarządzania cyklem kluczy DNSSEC, długoterminowej bazy historii zapytań DNS, per-zone QPS czy ETA transferu. EasyDNS 0.1.9 udostępnia natomiast ograniczony odczyt bieżących plików `resolver-query` i `zone-query` (admin only) oraz ich niezależną konfigurację. Wiele tych funkcji wymaga odrębnych podsystemów, a nie samego REST endpointu.
 - **Multi-server:** panel wybiera docelową instancję API; nie zapewnia natywnej replikacji ani automatycznego konfigurowania wszystkich węzłów. Każda instancja może natomiast tworzyć własne strefy Secondary przez REST.
 
 ## Poprawki trwałości 0.1.7 / 0.1.4

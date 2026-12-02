@@ -27,6 +27,15 @@
       else input.form.submit();
     });
   });
+  // Toggle API-owned feeds with the existing CSRF-protected POST endpoint.
+  document.querySelectorAll('input[data-source-toggle]').forEach(input => {
+    input.addEventListener('change', () => {
+      if (!input.form) return;
+      input.disabled = true;
+      if (typeof input.form.requestSubmit === 'function') input.form.requestSubmit();
+      else input.form.submit();
+    });
+  });
   document.querySelectorAll('.bar-fill[data-count]').forEach(bar => {
     const count = Number(bar.dataset.count), total = Number(bar.dataset.total);
     const ratio = Number.isFinite(count) && Number.isFinite(total) && total > 0 ? 100 * count / total : 0;

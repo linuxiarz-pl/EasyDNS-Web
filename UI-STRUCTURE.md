@@ -34,12 +34,15 @@ MONITORING & SYSTEM
   Cache                         /cache
   Metrics                       /metrics
   Audit log                     /audit
+  Query log                     /query-log
+    Resolver stream             /query-log?stream=resolver-query
+    Authoritative-zone stream   /query-log?stream=zone-query
   Server status                 /status
   Configuration                 /configuration
     Multi-server panel option   /configuration/multi-server (POST)
 ```
 
-There is no Query Log, built-in server restart, or arbitrary DNS config editor. Zone-specific functions are tabs and operations within Zone Details rather than separate sidebar items. The menu collapses to a mobile drawer on narrow screens.
+Query log requires EasyDNS 0.1.9; both streams have separate filtering, status and configuration, and native history reading requires an administrator token. There is no built-in server restart or arbitrary DNS config editor. Zone-specific functions are tabs and operations within Zone Details rather than separate sidebar items. The menu collapses to a mobile drawer on narrow screens.
 
 ## Navigation: when optional multi-server mode is enabled
 
@@ -84,7 +87,8 @@ An explicit TOML `enabled` flag or `EASYDNS_UI_MULTISERVER` overrides an older s
 - **Replace zone:** the editor loads the current normalized editable snapshot with the matching serial ETag; the operator can change any records including SOA parameters. Signed Primaries use unsigned editable source. Confirm with `REPLACE`; a 412 conflict or 422 parse error preserves the submitted text. A no-op is reported separately from a saved edit. Both the patched Rust server and patched Go panel are required for reliable persistence.
 - **Delete zone:** the operator enters the exact zone name; native API may return 409 for config-file zones.
 - **NOTIFY / Sync:** appear only where the selected zone actually supports them. They use native per-zone POST operations and do not imply guaranteed delivery/replication.
-- **DNS lookup:** GET query for a name/type; returns `rcode`, answers, authority and timing. Not a DNS query-history service.
+- **DNS lookup:** GET query for a name/type; returns `rcode`, answers, authority and timing. The live lookup is not query history.
+- **Query log:** choose resolver or authoritative-zone stream; use `GET /logging` for independent settings and writer status, `GET /logging/{stream}` for a 50-row bounded filtered tail and opaque pagination (admin only), `PUT /logging/{stream}` for the full selected stream configuration and `POST /logging/{stream}/enable|disable|reopen` for controls. Source and other filters persist across cursor pages. An enabled stream with no selected categories is intentionally idle. The DNS query log is not stored in the panel's audit/metrics archive.
 - **Upstreams:** add address only; the API does not expose update/delete.
 - **Policies:** only `allowlist` and `block_action` writable; Views, ACL and Rate limiting are read-only.
 - **Blocklists:** add a single rule; source state and totals are read-only.

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.6 — EasyDNS 0.1.9 query-logging API alignment
+
+- Replace removed `/logging/query` and `PUT /logging` endpoints with the independent `/logging/resolver-query` and `/logging/zone-query` GET/PUT endpoints. Actions now target `/enable`, `/disable` and `/reopen` for the selected stream.
+- Add separate Resolver queries and Authoritative zones tabs with independent config and status (requested `enabled` versus real writer `active`, sampled/dropped/written/error counters). Explain idle mode with no selected categories and admin-only tail permissions.
+- Preserve full stream config when saving category, sample, privacy, format and path changes. Add `source` filter, HTML-safe JSONL/text rendering, bounded pagination and stream-preserving rotation cursors. Reject unknown stream paths and invalid form values.
+- Add a read-only runtime logging probe to API diagnostics (the native 0.1.9 OpenAPI omits logging routes) and Go regression tests for request mapping, stream isolation, credentials, CSRF, HTML escaping, 403 role errors and obsolete API detection.
+- Requires EasyDNS server 0.1.9 for query logging; application diagnostics and audit are unaffected.
+
+## 0.1.5 - DNS protection and query-log control
+
+- Align blocklist actions, disable Refresh all when no sources exist, use enabled checkboxes in feed list/editor.
+- Add category filters and sampling rate to query-log configuration; support high-QPS EasyDNS query logger.
+- Explain gaps in resolver-cache hit-ratio charts and use measured one-minute buckets for short Auto views; preserve undefined intervals.
+
+- Add API-owned blocklist source creation, editing, validation, per-feed refresh, refresh-all, status, enable/disable and explicit typed delete confirmation.
+- Expose global DNS protection switch and per-client list/group profiles through the EasyDNS REST API.
+- Add dedicated query log page with filtering, pagination, status counters, enable/disable, privacy/configuration and rotation-aware cursor.
+- Preserve source URL query-token privacy by patching only modified fields. Server selection, session authentication and CSRF checks apply to all new operations.
+- Add Go regression tests for API forwarding, secret handling, query-log escaping, confirmation and runtime policy actions.
+- Requires EasyDNS server **0.1.9**; the panel does not modify DNS configuration directly.
+
+
 ## 0.1.4 — Audited data durability
 
 - Keep all unsaved DNS record input, target record and stale ETag after HTTP 412; display a safe conflict message without silently discarding form values.

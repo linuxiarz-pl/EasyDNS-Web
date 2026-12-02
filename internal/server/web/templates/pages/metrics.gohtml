@@ -44,7 +44,7 @@
 <div class="chart-grid triple">
  {{template "metric_chart" (chart "queries" "DNS query throughput" "Measured requests per second")}}
  {{if eq .Data.MetricsMode "split"}}{{template "metric_chart" (chart "responses" "NOERROR by server" "Per-node response rate, measured QPS")}}{{else}}{{template "metric_chart" (chart "responses" "Response codes" "NOERROR, NXDOMAIN, SERVFAIL and REFUSED QPS")}}{{end}}
- {{template "metric_chart" (chart "cache" "Cache efficiency" "Cache hit ratio from counter deltas")}}
+ {{template "metric_chart" (chart "cache" "Resolver cache efficiency" "Measured resolver cache hit ratio; gaps show no lookups")}}
 </div>
 <div class="chart-grid triple">
  {{template "metric_chart" (chart "latency" "DNS response latency" "p50/p95/p99 API histogram snapshots · ms")}}

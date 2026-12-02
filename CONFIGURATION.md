@@ -1,4 +1,4 @@
-# EasyDNS Web configuration (0.1.4)
+# EasyDNS Web configuration (0.1.6)
 
 The panel supports two deployment styles and uses the **same settings** in both:
 
@@ -138,7 +138,7 @@ CSS, JavaScript and SVG files are embedded in the Go binary. **Every build** emb
 /static/charts.7b0280fef17ab999.js
 ```
 
-The examples above are schematic, not literal build outputs. HTML references the generated filenames. Old unhashed addresses such as `/static/app.css` return 404. Assets are served with `Cache-Control: public, max-age=31536000, immutable`. The version remains **0.1.4**; cache invalidation works through the **filename**, not `?v=` or another query parameter. The Dockerfile and `scripts/build_deb.sh`/`scripts/build-deb.sh` supply a build ID; set `BUILD_ID`/`--build-id` when you need a specific unique deployment stamp.
+The examples above are schematic, not literal build outputs. HTML references the generated filenames. Old unhashed addresses such as `/static/app.css` return 404. Assets are served with `Cache-Control: public, max-age=31536000, immutable`. The release version is **0.1.6**; cache invalidation works through the **filename**, not `?v=` or another query parameter. The Dockerfile and `scripts/build_deb.sh`/`scripts/build-deb.sh` supply a build ID; set `BUILD_ID`/`--build-id` when you need a specific unique deployment stamp.
 
 ## API and operational limits
 

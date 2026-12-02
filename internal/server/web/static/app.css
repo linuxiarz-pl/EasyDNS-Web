@@ -187,3 +187,18 @@
 .dnssec-ds{background:#101812;border:1px solid var(--line);padding:11px;margin:6px 0;overflow-wrap:anywhere;user-select:text}
 @media(max-width:850px){.dnssec-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:540px){.toolbar-end>a.btn-ui{flex:1 1 auto}.dnssec-summary{grid-template-columns:1fr}}
+
+/* Blocklist: keep source actions together at the right edge, even on narrow viewports. */
+.feed-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+.feed-actions form{margin:0}
+.feed-actions .btn-ui{white-space:nowrap}
+.btn-ui:disabled{opacity:.42;cursor:not-allowed;pointer-events:none}
+.source-status-check,.source-status-field input{width:17px;height:17px;accent-color:var(--green);cursor:pointer;vertical-align:middle}
+.source-status-check:disabled{opacity:.5;cursor:not-allowed}
+.source-toggle-form{display:inline-flex;align-items:center;justify-content:center;margin:0}
+.source-status-field{display:inline-flex;gap:9px;align-items:center;color:var(--text);cursor:pointer;font-size:12px;padding:8px 0}
+@media(max-width:620px){.feed-actions{margin-left:0;width:100%;justify-content:flex-start}}
+
+.query-categories{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.query-categories label{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text);cursor:pointer}
+.query-categories input{accent-color:var(--green);width:16px;height:16px}

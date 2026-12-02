@@ -1,0 +1,51 @@
+{{define "content"}}
+<nav class="tabs" aria-label="DNS query log stream">
+ <a class="tab {{if eq .Data.QueryLogStream "resolver-query"}}active{{end}}" {{if eq .Data.QueryLogStream "resolver-query"}}aria-current="page"{{end}} href="/query-log?stream=resolver-query">Resolver queries{{with .Data.QueryLogResolverStatus}} · {{if get . "active"}}active{{else}}idle{{end}}{{end}}</a>
+ <a class="tab {{if eq .Data.QueryLogStream "zone-query"}}active{{end}}" {{if eq .Data.QueryLogStream "zone-query"}}aria-current="page"{{end}} href="/query-log?stream=zone-query">Authoritative zones{{with .Data.QueryLogZoneStatus}} · {{if get . "active"}}active{{else}}idle{{end}}{{end}}</a>
+</nav>
+{{if .Data.QueryLogStatus}}
+<div class="status-strip panel zone-strip">
+ <div class="strip-cell"><span>REQUESTED</span><strong>{{if get .Data.QueryLogStatus "enabled"}}Enabled{{else}}Disabled{{end}}</strong></div>
+ <div class="strip-cell"><span>WRITER</span><strong>{{if get .Data.QueryLogStatus "active"}}Active{{else}}Idle{{end}}</strong></div>
+ <div class="strip-cell"><span>WRITTEN EVENTS</span><strong>{{int (get .Data.QueryLogStatus "written_total")}}</strong></div>
+ <div class="strip-cell"><span>SAMPLED OUT</span><strong>{{int (get .Data.QueryLogStatus "sampled_out_total")}}</strong></div>
+ <div class="strip-cell"><span>DROPPED EVENTS</span><strong>{{with (get .Data.QueryLogStatus "queue")}}{{int (get . "dropped_total")}}{{end}}</strong></div>
+ <div class="strip-cell"><span>WRITE ERRORS</span><strong>{{int (get .Data.QueryLogStatus "write_errors_total")}}</strong></div>
+</div>
+{{if and (get .Data.QueryLogStatus "enabled") (not (get .Data.QueryLogStatus "active"))}}<div class="notice-inline mt-panel">The stream is enabled, but no event categories are selected. EasyDNS intentionally keeps the writer idle. Select at least one category below to begin recording.</div>{{end}}
+<section class="panel mt-panel">
+ <div class="toolbar"><div class="toolbar-title"><h2>{{if eq .Data.QueryLogStream "zone-query"}}Authoritative-zone query logger{{else}}Resolver query logger{{end}}</h2><p>Independent configuration for the selected stream. Changes apply immediately and do not alter the other stream.</p></div>
+ <div class="form-actions">
+  <form method="post" action="/query-log/{{.Data.QueryLogStream}}/enable"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button type="submit" class="btn-ui btn-primary-ui">Enable</button></form>
+  <form method="post" action="/query-log/{{.Data.QueryLogStream}}/disable"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button type="submit" class="btn-ui">Disable</button></form>
+  <form method="post" action="/query-log/{{.Data.QueryLogStream}}/reopen"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button type="submit" class="btn-ui">Reopen file</button></form>
+ </div></div>
+ <form method="post" action="/query-log/{{.Data.QueryLogStream}}/configure" class="form-body"><input type="hidden" name="_csrf" value="{{.CSRF}}">
+  <div class="field-row"><label class="field-label" for="log-path">Log path</label><input id="log-path" class="field mono" name="path" required value="{{string (get .Data.QueryLogConfig "path")}}"><small>Current resolved path: <span class="mono">{{string (get .Data.QueryLogStatus "path")}}</span>. Packaged default: {{if eq .Data.QueryLogStream "zone-query"}}/var/log/easydns/zone-query.log{{else}}/var/log/easydns/resolver-query.log{{end}}.</small></div>
+  <div class="field-row"><label class="field-label" for="log-format">Format</label><select id="log-format" name="format" class="field"><option value="jsonl" {{if eq (get .Data.QueryLogConfig "format") "jsonl"}}selected{{end}}>JSONL</option><option value="text" {{if eq (get .Data.QueryLogConfig "format") "text"}}selected{{end}}>Compact text</option></select></div>
+  <div class="field-row"><label class="field-label" for="log-private">Client IP</label><select id="log-private" name="anonymize_clients" class="field"><option value="true" {{if get .Data.QueryLogConfig "anonymize_clients"}}selected{{end}}>Anonymized (/24 IPv4, /48 IPv6)</option><option value="false" {{if not (get .Data.QueryLogConfig "anonymize_clients")}}selected{{end}}>Full address (sensitive)</option></select></div>
+  <div class="field-row"><label class="field-label" for="log-sample">Sampling: record every Nth allowed/cache request</label><input id="log-sample" class="field mono" name="sample_every" type="number" min="1" max="10000" step="1" required value="{{with get .Data.QueryLogConfig "sample_every"}}{{.}}{{else}}1{{end}}"><small>1 = every eligible request, 100 = 1 in 100. Blocked requests and errors are never sampled out.</small></div>
+  <div class="field-row"><span class="field-label">Event categories</span><div class="query-categories">{{with get .Data.QueryLogConfig "include"}}<label><input type="checkbox" name="include_blocked" value="true" {{if get . "blocked"}}checked{{end}}>Blocked</label><label><input type="checkbox" name="include_errors" value="true" {{if get . "errors"}}checked{{end}}>Errors</label><label><input type="checkbox" name="include_allowed" value="true" {{if get . "allowed"}}checked{{end}}>Allowed</label><label><input type="checkbox" name="include_cached" value="true" {{if get . "cached"}}checked{{end}}>Cache hits</label>{{end}}</div><small>{{if eq .Data.QueryLogStream "resolver-query"}}Resolver defaults record no categories. Select blocked/errors for minimal overhead.{{else}}Zone defaults select allowed, cached and errors; the zone stream is disabled until explicitly enabled.{{end}}</small></div>
+  <div class="form-actions"><button class="btn-ui btn-primary-ui" type="submit">Save configuration</button></div>
+ </form>
+</section>
+<section class="panel mt-panel"><div class="panel-head"><div><h2>{{if eq .Data.QueryLogStream "zone-query"}}Authoritative query history{{else}}Resolver query history{{end}}</h2><p>Newest entries first, up to 50 per page. The API scans a bounded amount of the current file; the cursor resets safely after rotation.</p></div></div>
+ <form class="form-body" method="get" action="/query-log"><input type="hidden" name="stream" value="{{.Data.QueryLogStream}}">
+  <div class="form-columns">
+   <div class="field-row"><label class="field-label" for="qname-filter">Domain contains</label><input class="field mono" id="qname-filter" name="qname" value="{{selectval .Data.Form "qname"}}" placeholder="example.org"></div>
+   <div class="field-row"><label class="field-label" for="type-filter">Record type</label><input class="field mono" id="type-filter" name="qtype" value="{{selectval .Data.Form "qtype"}}" placeholder="A"></div>
+   <div class="field-row"><label class="field-label" for="client-filter">Client</label><input class="field mono" id="client-filter" name="client" value="{{selectval .Data.Form "client"}}" placeholder="192.0.2.0/24"></div>
+   <div class="field-row"><label class="field-label" for="rcode-filter">RCODE</label><input class="field mono" id="rcode-filter" name="rcode" value="{{selectval .Data.Form "rcode"}}" placeholder="NXDOMAIN"></div>
+   <div class="field-row"><label class="field-label" for="decision-filter">Decision</label><select class="field" id="decision-filter" name="decision"><option value="">All</option><option value="blocked" {{if eq (selectval .Data.Form "decision") "blocked"}}selected{{end}}>Blocked</option><option value="allowed" {{if eq (selectval .Data.Form "decision") "allowed"}}selected{{end}}>Allowed</option><option value="error" {{if eq (selectval .Data.Form "decision") "error"}}selected{{end}}>Error</option></select></div>
+   <div class="field-row"><label class="field-label" for="source-filter">Source contains</label><input class="field mono" id="source-filter" name="source" value="{{selectval .Data.Form "source"}}" placeholder="cache"></div>
+  </div>
+  <div class="form-actions"><button class="btn-ui btn-primary-ui" type="submit">Apply filters</button><a class="btn-ui" href="/query-log?stream={{.Data.QueryLogStream}}">Clear</a></div>
+ </form>
+ <div class="table-scroll"><table class="data-table"><thead><tr><th>TIMESTAMP (UTC)</th><th>CLIENT</th><th>DOMAIN</th><th>TYPE</th><th>RCODE</th><th>DECISION</th><th>SOURCE</th><th>CACHED</th><th>LATENCY, µs</th></tr></thead><tbody>
+  {{range .Data.QueryLogItems}}<tr>{{if index . "text"}}<td class="mono break-any" colspan="9">{{index . "text"}}</td>{{else}}<td class="mono">{{string (get . "timestamp")}}</td><td class="mono">{{string (get . "client")}}</td><td class="mono break-any">{{string (get . "qname")}}</td><td>{{string (get . "qtype")}}</td><td>{{string (get . "rcode")}}</td><td>{{string (get . "decision")}}</td><td>{{string (get . "source")}}</td><td>{{if get . "cached"}}Yes{{else}}No{{end}}</td><td class="mono">{{string (get . "latency_us")}}</td>{{end}}</tr>{{else}}<tr><td class="empty" colspan="9">No matching events recorded for this stream. Logging may be disabled, idle, or the file may be empty.</td></tr>{{end}}
+ </tbody></table></div>
+ <div class="panel-body">{{if .Data.QueryLogRotated}}<p>Log rotated since the previous page. Results now refer to the current file.</p>{{end}}{{if and .Data.QueryLogHasMore .Data.QueryLogNextURL}}<a class="btn-ui" href="{{.Data.QueryLogNextURL}}">Older entries</a>{{end}}</div>
+</section>
+<div class="notice-inline mt-panel">Query history requires an <strong>EasyDNS admin API token</strong> (or the local control socket); read-only tokens can inspect logger status but cannot read DNS queries. Logs are files on the selected server, not a historical database. Administrative audit logs are separate; application diagnostics are in the system journal.</div>
+{{end}}
+{{end}}

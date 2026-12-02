@@ -3,7 +3,7 @@
 set -eu
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 ARCH=${GOARCH:-amd64}
-VERSION=${VERSION:-0.1.3-1}
+VERSION=${VERSION:-0.1.6-1}
 case "$ARCH" in
   amd64|arm64) ;;
   *) echo "Unsupported architecture: $ARCH (use amd64 or arm64)" >&2; exit 1 ;;
@@ -21,7 +21,8 @@ BUILD_ID=${BUILD_ID:-$(date -u +%Y%m%dT%H%M%S)-$(od -An -N8 -tx1 /dev/urandom | 
 case "$BUILD_ID" in
   ''|*[!A-Za-z0-9._-]*) echo 'Invalid BUILD_ID' >&2; exit 1 ;;
 esac
-GOOS=linux GOARCH="$ARCH" CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$VERSION -X git.linuxiarz.pl/gru/EasyDNS-Web/internal/server.BuildID=$BUILD_ID" -o "$STAGING/usr/bin/easydns-ui" ./cmd/easydns-ui
+APP_VERSION=${APP_VERSION:-${VERSION%%-*}}
+GOOS=linux GOARCH="$ARCH" CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$APP_VERSION -X git.linuxiarz.pl/gru/EasyDNS-Web/internal/server.BuildID=$BUILD_ID" -o "$STAGING/usr/bin/easydns-ui" ./cmd/easydns-ui
 chmod 0755 "$STAGING/usr/bin/easydns-ui"
 cp packaging/easydns-ui.service "$STAGING/lib/systemd/system/easydns-ui.service"
 cp packaging/easydns-ui.toml "$STAGING/etc/easydns-ui/config.toml"

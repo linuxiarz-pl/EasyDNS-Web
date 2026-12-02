@@ -1,8 +1,12 @@
 # EasyDNS Web
 
-A standalone, self-contained Go administration panel for the EasyDNS Rust DNS server. **This is a separate application and Debian package. It does not install, replace, or modify EasyDNS itself.** The OLED-style UI draws visual inspiration from RustProxy 0.43.1 while keeping its own identity and strict API compatibility.
+## EasyDNS Web 0.1.6 — resolver and authoritative query logs
 
-![EasyDNS operator dashboard — demo fixture, not live server data](design/screenshots/overview-demo.png)
+This version implements the **EasyDNS 0.1.9** query-logging contract. The **Query log** page now exposes two independent streams, **Resolver queries** (`resolver-query`) and **Authoritative zones** (`zone-query`), including UDP fast-path and authoritative packet-cache events. Each stream has its own enabled/active state, categories, sampling, output path/format, client anonymization, counters, enable/disable/reopen controls and read-only tail with filters and rotation-aware pagination. The old `/api/v1/logging/query` and `PUT /api/v1/logging` calls are no longer used. Query-log contents require an **admin** API token or the local Unix control socket; read-only tokens may inspect statuses only.
+
+The API returns only a bounded view of the current log file, not a query-history database. Enabled resolver logging with no selected categories remains idle (no writer). Zone logging is independently disabled by default even though its default categories include allowed, cached and errors. Application diagnostics and administrative audit are separate. The supplied 0.1.9 OpenAPI listing omits logging routes, so the panel validates their presence with a separate read-only runtime probe instead of incorrectly reporting a missing route. See [API-MAPPING.md](API-MAPPING.md) and EasyDNS 0.1.9 `docs/query-logging.md`.
+
+Existing blocklist source, protection, client policies, DNS and multi-server workflows from Web 0.1.5 remain available. Native writes still go through the selected server with private credentials, browser-session authentication and CSRF protection.
 
 ## Features
 
@@ -55,8 +59,8 @@ With optional multi-server enabled, the server overview links directly to the **
 EasyDNS itself must already be installed and running. Install the matching EasyDNS Web package:
 
 ```bash
-sudo apt install ./easydns-ui_0.1.4_amd64.deb
-# On ARM64, use easydns-ui_0.1.4_arm64.deb instead.
+sudo apt install ./easydns-ui_0.1.6-1_amd64.deb
+# On ARM64, use easydns-ui_0.1.6-1_arm64.deb instead.
 sudo systemctl status easydns-ui
 sudo cat /etc/easydns-ui/panel.password
 ```
@@ -125,8 +129,8 @@ make test
 make vet
 make build
 ./bin/easydns-ui -version
-make deb GOARCH=amd64 VERSION=0.1.4
-make deb GOARCH=arm64 VERSION=0.1.4
+make deb GOARCH=amd64
+make deb GOARCH=arm64
 ```
 
 ### Reproducible Docker-based Debian packaging
@@ -136,8 +140,8 @@ Only Docker is required on the build host (no local Go or `dpkg-deb`):
 ```bash
 ./scripts/build_deb.sh                         # amd64 + arm64
 ./scripts/build_deb.sh --arch amd64
-./scripts/build_deb.sh --arch arm64 --version 0.1.4
-make docker-deb ARCH=all VERSION=0.1.4
+./scripts/build_deb.sh --arch arm64 --version 0.1.6-1
+make docker-deb ARCH=all
 ```
 
 The default build image is `golang:1.23-bookworm`, including Debian tools. The Docker build container runs with networking disabled (`--network none`), uses the existing `scripts/build-deb.sh` package definition, and compiles both Linux architectures with `CGO_ENABLED=0`. Packages are placed in `dist/`.
@@ -170,9 +174,9 @@ EasyDNS-Web/
 
 ## API and operational limits
 
-The API contract is based on the supplied **EasyDNS Rust 0.1.4** source (`docs/api.md`, `crates/dns-api/src/{handlers,lib}.rs`). The remote public `master` revision was not revalidated for this package; check compatibility when upgrading the Rust server. All native operations go through the real `/api/v1/...` endpoints. URLs such as `/servers`, `/configuration/multi-server`, and `/ui/telemetry` are **Go panel routes, not EasyDNS API endpoints**.
+The logging and protection API contract was checked against the supplied **EasyDNS Rust 0.1.9** source (`docs/api.md`, `docs/query-logging.md`, `crates/dns-api/src/{handlers,lib}.rs`). Older management endpoints have historical compatibility constraints; verify the selected server version before deployment. All native operations go through the real `/api/v1/...` endpoints. URLs such as `/servers`, `/configuration/multi-server`, and `/ui/telemetry` are **Go panel routes, not EasyDNS API endpoints**.
 
-`GET /api/v1/stats` supplies counters and latency snapshots, not native historical time series. The Go panel polls every 15 seconds and archives measured samples in its private binary store for 30 days by default; 24 hours are cached in RAM. It also archives events received from EasyDNS transfer and audit REST endpoints, but cannot recover events already lost from the native in-memory rings during a panel outage. There is no DNS query-log API, live transfer queue progress or native cluster membership. File-owned definitions remain read-only through the panel. See [API-GAPS.md](API-GAPS.md) and [HISTORY-STORAGE.md](HISTORY-STORAGE.md).
+`GET /api/v1/stats` supplies counters and latency snapshots, not native historical time series. The Go panel polls every 15 seconds and archives measured samples in its private binary store for 30 days by default; 24 hours are cached in RAM. It also archives events received from EasyDNS transfer and audit REST endpoints, but cannot recover events already lost from the native in-memory rings during a panel outage. EasyDNS 0.1.9 supplies independent bounded resolver/zone query-log tails, **not** a searchable long-term query-history database. There is no live transfer queue progress or native cluster membership. File-owned definitions remain read-only through the panel. See [API-GAPS.md](API-GAPS.md) and [HISTORY-STORAGE.md](HISTORY-STORAGE.md).
 
 ## Documentation
 
@@ -185,3 +189,8 @@ The API contract is based on the supplied **EasyDNS Rust 0.1.4** source (`docs/a
 - [SECURITY.md](SECURITY.md) — login, secrets, HTTPS and trust boundaries.
 
 Panel source: MIT. Embedded Bootstrap CSS: MIT, see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). RustProxy is a visual reference only and is not included as a dependency.
+
+Query logging control in the panel includes event categories and `sample_every`
+(1 = all allowed/cache requests, 100 = one in 100; blocked/errors never sampled).
+For the resolver-cache hit-ratio graph, missing measured intervals remain gaps;
+the inherited short-range Auto view uses 1-minute measured buckets.

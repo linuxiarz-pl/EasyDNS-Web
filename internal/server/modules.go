@@ -139,6 +139,9 @@ func (s *Server) blocklists(w http.ResponseWriter, r *http.Request) {
 	} else {
 		d.BlockRules = rules.Items
 	}
+	if job := r.URL.Query().Get("job"); job != "" && len(job) < 40 {
+		_ = s.get(r.Context(), "/api/v1/blocklists/jobs/"+url.QueryEscape(job), &d.RefreshJob)
+	}
 	s.render(w, r, "blocklists", "Blocklists", "Configured feeds, load state and aggregate rule count.", "blocklists", "RESOLUTION / BLOCKLISTS", d)
 }
 func (s *Server) blockForm(w http.ResponseWriter, r *http.Request) {

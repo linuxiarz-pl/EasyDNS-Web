@@ -19,7 +19,7 @@ import (
 	"path/filepath"
 )
 
-var Version = "dev"
+var Version = "0.1.6"
 
 func New(cfg config.Config) (*Server, error) {
 	a, err := newAuth(cfg)
@@ -221,6 +221,26 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 		s.rateLimitSave(w, r)
 	case r.URL.Path == "/rate-limiting/reset" && r.Method == "POST":
 		s.rateLimitReset(w, r)
+	case r.URL.Path == "/query-log" && r.Method == "GET":
+		s.queryLogPage(w, r)
+	case strings.HasPrefix(r.URL.Path, "/query-log/") && r.Method == "POST":
+		s.queryLogAction(w, r)
+	case r.URL.Path == "/policies/protection" && r.Method == "POST":
+		s.protectionAction(w, r)
+	case r.URL.Path == "/policies/clients/new" && r.Method == "GET":
+		s.policyClientForm(w, r, "")
+	case r.URL.Path == "/policies/clients" && r.Method == "POST":
+		s.policyClientSave(w, r, "")
+	case strings.HasPrefix(r.URL.Path, "/policies/clients/"):
+		s.policyClientAction(w, r)
+	case r.URL.Path == "/blocklists/sources/new" && r.Method == "GET":
+		s.sourceForm(w, r, "")
+	case r.URL.Path == "/blocklists/sources" && r.Method == "POST":
+		s.sourceSave(w, r, "")
+	case r.URL.Path == "/blocklists/refresh-all" && r.Method == "POST":
+		s.sourcesRefreshAll(w, r)
+	case strings.HasPrefix(r.URL.Path, "/blocklists/sources/"):
+		s.sourceAction(w, r)
 	case r.URL.Path == "/blocklists" && r.Method == "GET":
 		s.blocklists(w, r)
 	case r.URL.Path == "/blocklists/new" && r.Method == "GET":
