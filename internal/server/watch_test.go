@@ -23,7 +23,7 @@ func watchAPI(log *[]string, until string) http.Handler {
 		case "/api/v1/stats/top":
 			_, _ = io.WriteString(w, `{"enabled":true,"seconds":900,"queries":12000,"sampled_every":1,"clients_anonymized":true,"names":[{"name":"<b>x.test.","count":7000}],"blocked":[{"name":"ads.test.","count":40}],"nxdomain":[],"failed":[],"clients":[{"client":"192.0.2.0/24","count":12000}]}`)
 		case "/api/v1/zones/example.test./check":
-			_, _ = io.WriteString(w, `{"serial":7,"signed":false,"errors":1,"warnings":1,"findings":[{"level":"error","code":"target-missing","name":"gone.example.test.","detail":"CNAME nowhere.example.test."},{"level":"warning","code":"something-new","name":"example.test.","detail":"x"}],"nameservers":[{"name":"ns.example.test.","resolved":true,"addresses":[{"address":"192.0.2.1","state":"ok","serial":6,"ms":1.5},{"address":"192.0.2.2","state":"no-answer"}]}],"parent":null,"ds":null,"unchecked":{"names":2,"more_names":false}}`)
+			_, _ = io.WriteString(w, `{"serial":7,"signed":false,"errors":1,"warnings":1,"findings":[{"level":"error","code":"target-missing","name":"gone.example.test.","detail":"CNAME nowhere.example.test."},{"level":"warning","code":"something-new","name":"example.test.","detail":"x"}],"nameservers":[{"name":"ns.example.test.","resolved":true,"addresses":[{"address":"192.0.2.1","state":"ok","serial":6,"ms":1.5},{"address":"192.0.2.2","state":"no-answer"},{"address":"2001:db8::1","state":"unreachable"}]}],"parent":null,"ds":null,"unchecked":{"names":2,"more_names":false}}`)
 		case "/api/v1/records/search":
 			_, _ = io.WriteString(w, `{"total":1,"items":[{"id":"ab","name":"www.example.test.","type":"A","ttl":60,"data":"`+r.URL.Query().Get("q")+`","zone":"example.test.","editable":true}]}`)
 		case "/api/v1/records/replace":
@@ -91,7 +91,7 @@ func TestZoneCheckSearchAndReplace(t *testing.T) {
 	get := func(path string) string {
 		return gapRequest(t, s, s.auth.makeSession(), "GET", path, nil).Body.String()
 	}
-	expect(t, get("/zones/example.test./check"), "1 mistake, 1 warning", "CNAME nowhere.example.test does not exist.", "something-new x", "<mark>6</mark>", "no answer", "parent zone could not be asked", "2 names outside this zone")
+	expect(t, get("/zones/example.test./check"), "1 mistake, 1 warning", "CNAME nowhere.example.test does not exist.", "something-new x", "<mark>6</mark>", "no answer", "not checked, no route", "parent zone could not be asked", "2 names outside this zone")
 	expect(t, get("/records?q=192.0.2.1"), "1 record<", "/zones/example.test./records/ab/edit", "/records/replace?from=192.0.2.1")
 	if b := get("/records"); strings.Contains(b, "Nothing found") {
 		t.Error("searched for nothing")

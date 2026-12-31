@@ -68,8 +68,8 @@ With optional multi-server enabled, the server overview links directly to the **
 EasyDNS itself must already be installed and running. Install the matching EasyDNS Web package:
 
 ```bash
-sudo apt install ./easydns-ui_0.4.0-1_amd64.deb
-# On ARM64, use easydns-ui_0.4.0-1_arm64.deb instead.
+sudo apt install ./easydns-ui_0.4.1-1_amd64.deb
+# On ARM64, use easydns-ui_0.4.1-1_arm64.deb instead.
 sudo systemctl status easydns-ui
 sudo cat /etc/easydns-ui/panel.password
 ```

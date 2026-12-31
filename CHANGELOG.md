@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1: zone check without IPv6
+
+- Check shows IPv6 addresses of name servers as not checked when the server has no IPv6 (EasyDNS 0.1.13).
+
 ## 0.4.0: less memory, watching and changing all zones
 
 The new pages need EasyDNS 0.1.12; older servers keep working and the pages say what is missing.
