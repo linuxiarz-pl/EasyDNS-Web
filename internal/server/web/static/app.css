@@ -139,7 +139,7 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(-
 .chart-tooltip{position:absolute;z-index:5;pointer-events:none;width:220px;background:var(--ink);color:var(--sheet);padding:10px 12px;font-size:14px}.chart-tooltip[hidden]{display:none}.chart-tooltip>strong{display:block;margin-bottom:5px}.chart-tooltip>div{display:flex;align-items:center;gap:8px}.chart-tooltip i{width:10px;height:10px;outline:1px solid var(--sheet);flex-shrink:0}.chart-tooltip span{flex:1;overflow-wrap:anywhere}
 .metrics-mode-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:14px 20px;margin-bottom:20px}.metrics-mode-description{display:flex;flex-direction:column}.metrics-mode-description strong{font:600 17px/1.35 var(--mono)}.metrics-mode-description small{color:var(--soft);font-size:14px}
 .metrics-mode-tabs{display:flex;border:1px solid var(--ink)}.metrics-mode-tabs a{padding:9px 18px;text-decoration:none;font-weight:600}.metrics-mode-tabs a.is-active{background:var(--ink);color:var(--sheet)}
-.fleet-coverage{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 20px;padding:14px 20px;margin-bottom:20px}.fleet-coverage-description,.metrics-footnote{color:var(--soft)}.metrics-footnote{margin-top:16px}
+.fleet-coverage{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 20px;padding:14px 20px;margin-bottom:20px}.fleet-coverage strong{margin-right:12px}.fleet-coverage-description,.metrics-footnote{color:var(--soft)}.metrics-footnote{margin-top:16px}
 .fleet-swatch{display:inline-block;width:24px;height:4px;margin-right:9px;vertical-align:middle}
 
 /* Servers */
