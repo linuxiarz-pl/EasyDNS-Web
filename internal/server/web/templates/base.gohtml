@@ -1,7 +1,7 @@
 {{define "base"}}<!doctype html>
-<html lang="en" data-bs-theme="light"><head>
+<html lang="en" data-bs-theme="{{.Theme}}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light"><meta name="theme-color" content="#f7f8f8">
+<meta name="color-scheme" content="{{.Theme}}"><meta name="theme-color" content="{{if eq .Theme "dark"}}#14181a{{else}}#f7f8f8{{end}}">
 <title>{{.Title}} · EasyDNS</title>
 <link rel="icon" href="{{asset "favicon.svg"}}" type="image/svg+xml">
 <link rel="stylesheet" href="{{asset "vendor/bootstrap.min.css"}}"><link rel="stylesheet" href="{{asset "app.css"}}">
@@ -12,6 +12,7 @@
 <nav class="lines" aria-label="Main">{{range .Sections}}{{$first := index .Links 0}}<a href="{{$first.URL}}" {{if .Has $.Active}}class="active" {{if eq $first.Key $.Active}}aria-current="page"{{else}}aria-current="true"{{end}}{{end}}>{{.Name}}</a>{{end}}</nav>
 <div class="masthead-end">{{if .MultiServer}}
 <form action="/servers/select" method="post" class="node-picker" aria-label="Active EasyDNS server"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.CurrentPath}}"><label for="active-node">Server</label><select id="active-node" name="server_id" data-switch-server>{{range .Nodes}}<option value="{{.ID}}" {{if eq .ID $.SelectedNode.ID}}selected{{end}}>{{.Name}} ({{.Role}})</option>{{end}}</select></form>{{end}}
+<form method="post" action="/theme" data-theme-switch><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.CurrentPath}}"><input type="hidden" name="theme" value="{{if eq .Theme "dark"}}light{{else}}dark{{end}}"><button type="submit" class="masthead-button">{{if eq .Theme "dark"}}Light theme{{else}}Dark theme{{end}}</button></form>
 <form method="post" action="/logout"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button type="submit" class="masthead-button">Sign out</button></form></div></header>
 {{range .Sections}}{{if and (.Has $.Active) (gt (len .Links) 1)}}<nav class="stops" aria-label="{{.Name}}">{{range .Links}}<a href="{{.URL}}" {{if eq .Key $.Active}}class="active" aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}{{end}}
 <main class="content" id="main">

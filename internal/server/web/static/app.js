@@ -44,6 +44,19 @@
   });
   // Zone editor: changes collect on the page and are sent together. Without
   // JavaScript the same links open the full-page forms.
+  // Switching the theme keeps the page, so unsaved record changes survive.
+  const themeForm = document.querySelector('[data-theme-switch]');
+  themeForm?.addEventListener('submit', e => {
+    e.preventDefault();
+    const next = themeForm.elements.theme, value = next.value;
+    fetch(themeForm.action, {method: 'POST', body: new URLSearchParams(new FormData(themeForm)), redirect: 'manual'}).catch(() => {});
+    document.documentElement.dataset.bsTheme = value;
+    document.querySelector('meta[name=color-scheme]').content = value;
+    document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--ground').trim();
+    next.value = value === 'dark' ? 'light' : 'dark';
+    themeForm.querySelector('button').textContent = value === 'dark' ? 'Light theme' : 'Dark theme';
+    document.dispatchEvent(new Event('themechange'));
+  });
   const pending = document.querySelector('[data-zone-edit]');
   if (pending) {
     const FIELDS = ['name', 'ttl', 'type', 'data'];

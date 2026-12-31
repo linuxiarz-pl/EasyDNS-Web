@@ -3,22 +3,24 @@
  * /api/v1/stats. No Prometheus/Grafana, artificial points or backfill. */
 (() => {
   'use strict';
-  // The timetable look sets --chart-* in app.css; classic.css does not, so the
+  // The current look sets --chart-* in app.css; classic.css does not, so the
   // classic look keeps its own palette below.
   const css = getComputedStyle(document.documentElement);
   const token = name => css.getPropertyValue(name).trim();
   const modern = token('--chart-1') !== '';
-  const PALETTE = modern ? {
+  const themed = () => ({
     cyan:token('--chart-1'),amber:token('--chart-2'),green:token('--chart-3'),red:token('--chart-4'),purple:token('--chart-3'),
     grid:token('--chart-grid'),muted:token('--chart-ink'),cursor:token('--chart-cursor')
-  } : {
+  });
+  const PALETTE = modern ? themed() : {
     cyan:'#65d9ee',amber:'#f5b828',green:'#a4df9b',red:'#f08380',purple:'#bd9ae7',
     grid:'#2c3932',muted:'#91a49a',text:'#e6eee6',background:'#111614',cursor:'#97ad9a77'
   };
   // Four validated colours, then the same four with another dash: 16 servers
   // stay distinct without inventing colours nobody can tell apart.
   const DASHES = [[],[8,4],[2,3],[10,3,2,3]];
-  const NODE_COLORS = modern ? [PALETTE.cyan,PALETTE.amber,PALETTE.green,PALETTE.red] : [PALETTE.cyan,PALETTE.amber,PALETTE.green,PALETTE.purple,PALETTE.red,'#85a8ff','#e0bf9a','#75d3ad','#d9a6ce','#d1cc83','#b4d5e9','#b48c7e','#a5bb7f','#cc92a1','#8fb5b3','#c6bbd5'];
+  const nodeColors = () => [PALETTE.cyan,PALETTE.amber,PALETTE.green,PALETTE.red];
+  const NODE_COLORS = modern ? nodeColors() : [PALETTE.cyan,PALETTE.amber,PALETTE.green,PALETTE.purple,PALETTE.red,'#85a8ff','#e0bf9a','#75d3ad','#d9a6ce','#d1cc83','#b4d5e9','#b48c7e','#a5bb7f','#cc92a1','#8fb5b3','#c6bbd5'];
   const LEFT = modern ? 64 : 52;
   const TYPES = {
     queries:{series:[['recursiveRate','Recursive','amber'],['authoritativeRate','Authoritative','cyan']],splitKey:'queryRate',unit:'/s'},
@@ -350,10 +352,16 @@
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(entries=>entries.forEach(e=>render(e.target))):null;
   if(observer)canvases.forEach(c=>observer.observe(c));
   else addEventListener('resize',()=>canvases.forEach(render));
-  document.querySelectorAll('.fleet-swatch').forEach((el,i)=>{
+  const paintSwatches=()=>document.querySelectorAll('.fleet-swatch').forEach((el,i)=>{
     if(!modern)return;
     const c=NODE_COLORS[i%4],d=DASHES[Math.floor(i/4)%4],on=d[0],len=on+d[1];
     el.style.background=d.length?`repeating-linear-gradient(90deg,${c} 0 ${on}px,transparent ${on}px ${len}px)`:c;
+  });
+  paintSwatches();
+  document.addEventListener('themechange',()=>{
+    if(!modern)return;
+    Object.assign(PALETTE,themed());NODE_COLORS.splice(0,4,...nodeColors());
+    paintSwatches();canvases.forEach(canvas=>{updateLegend(canvas);render(canvas);});
   });
   poll();
   setInterval(()=>{if(!document.hidden)poll();},15000);

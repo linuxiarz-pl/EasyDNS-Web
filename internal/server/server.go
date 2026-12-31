@@ -20,7 +20,7 @@ import (
 	"path/filepath"
 )
 
-var Version = "0.1.7"
+var Version = "0.2.0"
 
 func New(cfg config.Config) (*Server, error) {
 	a, err := newAuth(cfg)
@@ -147,7 +147,7 @@ func (s *Server) authorized(w http.ResponseWriter, r *http.Request) {
 			// A deleted/invalid selection must never silently redirect DNS writes
 			// to the local server. This also makes a stale browser cookie visible.
 			clearNodeCookie(w, s.auth.secureCookies(r))
-			if r.Method == http.MethodPost && r.URL.Path != "/servers/select" && r.URL.Path != "/logout" && r.URL.Path != "/logout-all" && r.URL.Path != "/look" && r.URL.Path != "/configuration/multi-server" {
+			if r.Method == http.MethodPost && r.URL.Path != "/servers/select" && r.URL.Path != "/logout" && r.URL.Path != "/logout-all" && r.URL.Path != "/look" && r.URL.Path != "/theme" && r.URL.Path != "/configuration/multi-server" {
 				http.Error(w, "Selected server no longer exists. No DNS operation was performed. Choose a server on the Servers page.", http.StatusConflict)
 				return
 			}
@@ -173,6 +173,8 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 		s.endSession(w, r, s.auth.sessions.revokeAll())
 	case r.URL.Path == "/look" && r.Method == "POST":
 		s.lookSave(w, r)
+	case r.URL.Path == "/theme" && r.Method == "POST":
+		s.themeSave(w, r)
 	case r.URL.Path == "/servers" && r.Method == "GET":
 		if !s.nodes.Enabled() {
 			redirect(w, r, "/configuration?notice=server-inventory-disabled#multi-server-preference")
@@ -322,7 +324,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, page, title, sub
 		alert = d.Error
 		kind = "danger"
 	}
-	v := PageView{Page: page, Title: title, Subtitle: subtitle, Active: active, Breadcrumb: breadcrumb, User: s.cfg.Username, CSRF: csrf(r), Message: alert, MessageType: kind, Data: d, BuildVersion: Version, MultiServer: s.nodes.Enabled(), CanEditMultiServer: !s.cfg.MultiServerExplicit, LocalRoleConfigured: s.cfg.LocalRoleExplicit, SelectedNode: s.selectedNode, CurrentPath: r.URL.RequestURI(), Classic: old, Sections: navigation(s.nodes.Enabled()), SecureCookie: s.auth.secureCookies(r), UnknownProxy: s.auth.unknownProxy(r), SessionCount: s.auth.sessions.count()}
+	v := PageView{Page: page, Title: title, Subtitle: subtitle, Active: active, Breadcrumb: breadcrumb, User: s.cfg.Username, CSRF: csrf(r), Message: alert, MessageType: kind, Data: d, BuildVersion: Version, MultiServer: s.nodes.Enabled(), CanEditMultiServer: !s.cfg.MultiServerExplicit, LocalRoleConfigured: s.cfg.LocalRoleExplicit, SelectedNode: s.selectedNode, CurrentPath: r.URL.RequestURI(), Classic: old, Theme: theme(r), Sections: navigation(s.nodes.Enabled()), SecureCookie: s.auth.secureCookies(r), UnknownProxy: s.auth.unknownProxy(r), SessionCount: s.auth.sessions.count()}
 	if s.nodes.Enabled() {
 		v.Nodes = s.nodes.All()
 	}
@@ -452,7 +454,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = s.loginTemplate(r).ExecuteTemplate(w, "login", map[string]any{"Error": "", "Username": s.cfg.Username})
+	_ = s.loginTemplate(r).ExecuteTemplate(w, "login", map[string]any{"Theme": theme(r), "Error": "", "Username": s.cfg.Username})
 }
 func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	if !sameOrigin(r) {
@@ -469,12 +471,12 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	u := r.Form.Get("username")
 	if !s.auth.reserveLogin(client) {
 		w.WriteHeader(http.StatusTooManyRequests)
-		_ = s.loginTemplate(r).ExecuteTemplate(w, "login", map[string]any{"Error": "Too many attempts. Try again later.", "Username": s.cfg.Username})
+		_ = s.loginTemplate(r).ExecuteTemplate(w, "login", map[string]any{"Theme": theme(r), "Error": "Too many attempts. Try again later.", "Username": s.cfg.Username})
 		return
 	}
 	if !s.auth.verify(u, pass) {
 		w.WriteHeader(http.StatusUnauthorized)
-		_ = s.loginTemplate(r).ExecuteTemplate(w, "login", map[string]any{"Error": "Invalid credentials.", "Username": s.cfg.Username})
+		_ = s.loginTemplate(r).ExecuteTemplate(w, "login", map[string]any{"Theme": theme(r), "Error": "Invalid credentials.", "Username": s.cfg.Username})
 		return
 	}
 	s.auth.clearFailure(client)

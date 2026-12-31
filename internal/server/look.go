@@ -20,6 +20,24 @@ func (s *Server) lookSave(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, nodeSwitchDestination(r.FormValue("next")))
 }
 
+const themeCookie = "easydns_ui_theme"
+
+// theme is light unless this browser chose dark. The classic look is always dark.
+func theme(r *http.Request) string {
+	if c, err := r.Cookie(themeCookie); err == nil && c.Value == "dark" {
+		return "dark"
+	}
+	return "light"
+}
+func (s *Server) themeSave(w http.ResponseWriter, r *http.Request) {
+	value := "light"
+	if r.FormValue("theme") == "dark" {
+		value = "dark"
+	}
+	http.SetCookie(w, &http.Cookie{Name: themeCookie, Value: value, Path: "/", HttpOnly: true, Secure: s.auth.secureCookies(r), SameSite: http.SameSiteLaxMode, MaxAge: 365 * 24 * 60 * 60})
+	redirect(w, r, nodeSwitchDestination(r.FormValue("next")))
+}
+
 type NavLink struct{ Key, Name, URL string }
 type NavSection struct {
 	Name  string

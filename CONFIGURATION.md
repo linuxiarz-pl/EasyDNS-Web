@@ -1,4 +1,4 @@
-# EasyDNS Web configuration (0.1.7)
+# EasyDNS Web configuration (0.2.0)
 
 The panel supports two deployment styles and uses the **same settings** in both:
 

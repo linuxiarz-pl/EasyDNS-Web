@@ -1,6 +1,6 @@
 # EasyDNS Web
 
-## EasyDNS Web 0.1.7: security audit fixes
+## EasyDNS Web 0.2.0: zone file look, light and dark
 
 This version implements the **EasyDNS 0.1.9** query-logging contract. The **Query log** page now exposes two independent streams, **Resolver queries** (`resolver-query`) and **Authoritative zones** (`zone-query`), including UDP fast-path and authoritative packet-cache events. Each stream has its own enabled/active state, categories, sampling, output path/format, client anonymization, counters, enable/disable/reopen controls and read-only tail with filters and rotation-aware pagination. The old `/api/v1/logging/query` and `PUT /api/v1/logging` calls are no longer used. Query-log contents require an **admin** API token or the local Unix control socket; read-only tokens may inspect statuses only.
 
@@ -42,11 +42,11 @@ The panel captures EasyDNS audit and transfer events every two minutes while run
 
 ## Technology and visual style
 
-Go 1.27+, `net/http`, `html/template`, `go:embed`, embedded Bootstrap 5.3.6 CSS, a small custom OLED stylesheet, vanilla JavaScript/Canvas charts and local SVG icons. No CDN, frontend build step or external Go modules are required. HTMX and Chart.js were optional preferences; this implementation uses native HTML forms and an embedded Canvas renderer instead.
+Go 1.27+, `net/http`, `html/template`, `go:embed`, embedded Bootstrap 5.3.6 CSS, two small custom stylesheets (current and classic look), vanilla JavaScript/Canvas charts and local SVG icons. No CDN, frontend build step or external Go modules are required. HTMX and Chart.js were optional preferences; this implementation uses native HTML forms and an embedded Canvas renderer instead.
 
-Almost-black backgrounds, fine hairline borders, dense tables, restrained cyan/amber chart lines and flat compact controls. No gradients, oversized decorative cards, invented logo monograms or misleading “API v1” indicators.
+The panel reads like the zone file it edits: one monospace grid, thin rules and yellow only for unsaved changes or things that need attention. Record changes collect on the page and are saved together. **Dark theme** is in the header, **Classic look** (the OLED look from before 0.2.0) in the footer; both are remembered per browser.
 
-Five approved appearance references are in `design/reference/`. The screenshots under `design/screenshots/` are rendered demo fixtures, **not live EasyDNS measurements**. UI elements are constrained by available API data and operations; the style references are not treated as a backend contract.
+The references in `design/reference/` and the screenshots show the classic look. The screenshots under `design/screenshots/` are rendered demo fixtures, **not live EasyDNS measurements**. UI elements are constrained by available API data and operations; the style references are not treated as a backend contract.
 
 ## Zone record readability and server inventory (0.1.2-1)
 
@@ -59,8 +59,8 @@ With optional multi-server enabled, the server overview links directly to the **
 EasyDNS itself must already be installed and running. Install the matching EasyDNS Web package:
 
 ```bash
-sudo apt install ./easydns-ui_0.1.7-1_amd64.deb
-# On ARM64, use easydns-ui_0.1.7-1_arm64.deb instead.
+sudo apt install ./easydns-ui_0.2.0-1_amd64.deb
+# On ARM64, use easydns-ui_0.2.0-1_arm64.deb instead.
 sudo systemctl status easydns-ui
 sudo cat /etc/easydns-ui/panel.password
 ```
@@ -140,7 +140,7 @@ Only Docker is required on the build host (no local Go or `dpkg-deb`):
 ```bash
 ./scripts/build_deb.sh                         # amd64 + arm64
 ./scripts/build_deb.sh --arch amd64
-./scripts/build_deb.sh --arch arm64 --version 0.1.7-1
+./scripts/build_deb.sh --arch arm64 --version 0.2.0-1
 make docker-deb ARCH=all
 ```
 
@@ -185,7 +185,7 @@ The logging and protection API contract was checked against the supplied **EasyD
 - [API-MAPPING.md](API-MAPPING.md) — REST routes, JSON fields and UI actions.
 - [UI-STRUCTURE.md](UI-STRUCTURE.md) — navigation and form interactions.
 - [API-GAPS.md](API-GAPS.md) — unsupported or read-only operations.
-- [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) — OLED tokens, density and controls.
+- [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) — colours of both themes, tables, record editing and charts.
 - [SECURITY.md](SECURITY.md) — login, secrets, HTTPS and trust boundaries.
 
 Panel source: MIT. Embedded Bootstrap CSS: MIT, see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). RustProxy is a visual reference only and is not included as a dependency.

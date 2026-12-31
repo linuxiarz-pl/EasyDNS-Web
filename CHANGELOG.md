@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0: zone file look, light and dark
+
+- New look built around the zone file, with the menu at the top. The start page puts zones that need attention first.
+- Record changes collect on the Records page, are shown as a diff and are saved together: deletions, edits, then additions. Every write is guarded by the serial the previous one returned. Saving stops at the first error and keeps the rest on the page. This is not one transaction: changes saved before the error stay saved.
+- **Dark theme** in the header switches without reloading, so unsaved record changes stay. Light is the default.
+- One time slider reads all charts at the same moment. Chart colours were checked for colour blindness in both themes.
+- **Classic look** in the footer brings back the previous look. Theme and look are remembered per browser.
+
 ## 0.1.7: security audit fixes
 
 - Build with Go 1.27 and Alpine 3.25; CI runs `govulncheck` and pins actions to commits.

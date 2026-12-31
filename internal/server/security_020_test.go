@@ -215,3 +215,28 @@ func TestBothLooksRenderEveryPage(t *testing.T) {
 		}
 	}
 }
+
+func TestThemeSwitch(t *testing.T) {
+	s := quietPanel(t)
+	show := func(cookie string) string {
+		r := httptest.NewRequest("GET", "http://panel.test/login", nil)
+		if cookie != "" {
+			r.AddCookie(&http.Cookie{Name: themeCookie, Value: cookie})
+		}
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		return w.Body.String()
+	}
+	for cookie, want := range map[string]string{"": "light", "dark": "dark", `"><script>`: "light"} {
+		if !strings.Contains(show(cookie), `data-bs-theme="`+want+`"`) {
+			t.Fatalf("cookie %q did not give the %s theme", cookie, want)
+		}
+	}
+	r := httptest.NewRequest("POST", "http://panel.test/theme", strings.NewReader("theme=dark&next=https://evil.test/"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	s.themeSave(w, r)
+	if c := w.Result().Cookies(); len(c) != 1 || c[0].Value != "dark" || strings.Contains(w.Header().Get("Location"), "evil") {
+		t.Fatalf("theme not saved safely: %v %q", c, w.Header().Get("Location"))
+	}
+}

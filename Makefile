@@ -1,5 +1,5 @@
 GO ?= go
-VERSION ?= 0.1.7
+VERSION ?= 0.2.0
 DEB_VERSION ?= $(VERSION)-1
 GOARCH ?= amd64
 ARCH ?= all

@@ -113,7 +113,7 @@ type PageView struct {
 	CanEditMultiServer, LocalRoleConfigured                                     bool
 	Nodes                                                                       []multiserver.Node
 	SelectedNode                                                                multiserver.Node
-	CurrentPath                                                                 string
+	Theme, CurrentPath                                                          string
 	Classic                                                                     bool
 	Sections                                                                    []NavSection
 	SecureCookie, UnknownProxy                                                  bool

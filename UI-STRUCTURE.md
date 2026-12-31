@@ -1,5 +1,14 @@
 # EasyDNS Web UI structure
 
+## Menu since 0.2.0
+
+The menu is at the top: Start, Zones, Resolver (Upstreams, Cache, DNS lookup), Filtering (Policies, Blocklists, Views, ACL, Rate limiting), Activity (Metrics, Query log, Audit log) and System (Server status, Configuration, and Servers in multi-server mode). Addresses did not change, except for these additions:
+
+- `POST /zones/{zone}/records/batch` saves the changes collected on the Records page.
+- `POST /theme` stores light or dark, `POST /look` stores the current or the classic look. Both only set a cookie.
+
+Without JavaScript, adding, editing and deleting a record still use their own pages. The menu tree below describes the classic look.
+
 ## Navigation: default single-server mode
 
 ```text
