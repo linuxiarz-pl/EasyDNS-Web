@@ -60,6 +60,79 @@ type Stats struct {
 	Blocked       uint64            `json:"blocked"`
 	RateLimited   uint64            `json:"rate_limited"`
 	UptimeSeconds uint64            `json:"uptime_seconds"`
+	// Reported since EasyDNS 0.1.11; older servers leave them empty.
+	Types             map[string]uint64 `json:"types"`
+	Transports        map[string]uint64 `json:"transports"`
+	AnswerCache       AnswerCache       `json:"answer_cache"`
+	ResponseRateLimit ResponseRateLimit `json:"response_rate_limit"`
+	DNSSEC            DNSSECResults     `json:"dnssec"`
+	Upstream          UpstreamTotals    `json:"upstream"`
+	Transfers         TransferTotals    `json:"transfers"`
+	Notify            NotifyTotals      `json:"notify"`
+	Updates           UpdateTotals      `json:"updates"`
+	TSIGFailures      uint64            `json:"tsig_failures"`
+	Malformed         uint64            `json:"malformed"`
+	TCPConnections    uint64            `json:"tcp_connections"`
+	QueriesInProgress uint64            `json:"queries_in_progress"`
+	MemoryBytes       uint64            `json:"memory_bytes"`
+}
+
+// Detailed tells whether the server reports the 0.1.11 statistics.
+func (s Stats) Detailed() bool { return s.Transports != nil }
+
+// AnswerCache keeps complete encoded answers, in front of the record cache.
+type AnswerCache struct {
+	Enabled bool   `json:"enabled"`
+	Entries uint64 `json:"entries"`
+	Hits    uint64 `json:"hits"`
+	Misses  uint64 `json:"misses"`
+}
+type ResponseRateLimit struct {
+	Enabled   bool   `json:"enabled"`
+	Dropped   uint64 `json:"dropped"`
+	Truncated uint64 `json:"truncated"`
+}
+type DNSSECResults struct {
+	Secure   uint64 `json:"secure"`
+	Insecure uint64 `json:"insecure"`
+	Bogus    uint64 `json:"bogus"`
+}
+type UpstreamTotals struct {
+	Errors             uint64  `json:"errors"`
+	LatencyP50S        float64 `json:"latency_p50_s"`
+	LatencyP95S        float64 `json:"latency_p95_s"`
+	RecursionQueries   uint64  `json:"recursion_queries"`
+	SynthesisedAnswers uint64  `json:"synthesised_answers"`
+}
+type TransferTotals struct {
+	Served  uint64 `json:"served"`
+	Refused uint64 `json:"refused"`
+}
+type NotifyTotals struct {
+	Received uint64 `json:"received"`
+	Refused  uint64 `json:"refused"`
+}
+type UpdateTotals struct {
+	Applied uint64 `json:"applied"`
+	Refused uint64 `json:"refused"`
+}
+
+// ZoneChange is one step in the zone journal.
+type ZoneChange struct {
+	FromSerial    uint32   `json:"from_serial"`
+	Serial        uint32   `json:"serial"`
+	TimeUnix      *int64   `json:"time_unix"`
+	Removed       []Record `json:"removed"`
+	RemovedTotal  int      `json:"removed_total"`
+	Added         []Record `json:"added"`
+	AddedTotal    int      `json:"added_total"`
+	DNSSECRecords int      `json:"dnssec_records"`
+}
+type ZoneHistory struct {
+	Items  []ZoneChange `json:"items"`
+	Total  int          `json:"total"`
+	Kept   int          `json:"kept"`
+	Serial *uint32      `json:"serial"`
 }
 type ZoneState struct {
 	Serial          *uint32 `json:"serial"`
@@ -89,6 +162,9 @@ type Zone struct {
 	DNSSEC         map[string]any `json:"dnssec"`
 	APIManaged     bool           `json:"api_managed"`
 	SettingsETag   string         `json:"settings_etag"`
+	// Reported since EasyDNS 0.1.11.
+	Queries *uint64 `json:"queries"`
+	Signed  *bool   `json:"signed"`
 }
 
 // Secondary transfer client settings. The TSIG key here signs outbound
@@ -163,11 +239,29 @@ func (z Zone) SyncText() string {
 	}
 	return "Not yet synced"
 }
+func (z Zone) QueriesText() string {
+	if z.Queries == nil {
+		return "not reported"
+	}
+	return fmt.Sprint(*z.Queries)
+}
+
+// DNSSECGenerated tells whether the server makes records of this type itself.
+func (z Zone) DNSSECGenerated(rtype string) bool {
+	if len(z.DNSSEC) == 0 {
+		return false
+	}
+	switch strings.ToUpper(rtype) {
+	case "RRSIG", "NSEC", "NSEC3", "NSEC3PARAM", "DNSKEY", "CDS", "CDNSKEY":
+		return true
+	}
+	return false
+}
 func (z Zone) LastSync() string {
 	if z.Status.LastSuccessUnix == nil {
 		return "never"
 	}
-	return time.Unix(*z.Status.LastSuccessUnix, 0).UTC().Format("2006-01-02 15:04:05 UTC")
+	return time.Unix(*z.Status.LastSuccessUnix, 0).Local().Format("2006-01-02 15:04:05")
 }
 
 type Record struct {

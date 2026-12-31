@@ -14,7 +14,7 @@ import (
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/server"
 )
 
-var version = "0.2.0"
+var version = "0.3.0"
 
 func main() {
 	showVersion := flag.Bool("version", false, "show panel version")

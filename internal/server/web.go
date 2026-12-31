@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -19,7 +20,7 @@ import (
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/telemetry"
 )
 
-//go:embed web/templates/*.gohtml web/templates/pages/*.gohtml web/templates/classic/*.gohtml web/static/* web/static/vendor/*
+//go:embed web/templates/*.gohtml web/templates/pages/*.gohtml web/static/* web/static/vendor/*
 var assets embed.FS
 
 type PageData struct {
@@ -97,6 +98,12 @@ type PageData struct {
 	MetricTotal            int
 	MetricHasCache         bool
 	Headline               string
+	History                []ZoneVersion
+	HistoryNote            string
+	HistoryKept            int
+	HistoryTotal           int
+	HistoryOldest          uint32
+	Restore                *VersionRestore
 	StartNote, Pending     string
 	StartZones, Delayed    []StartZone
 	ZoneTotal, LateTotal   int
@@ -114,7 +121,6 @@ type PageView struct {
 	Nodes                                                                       []multiserver.Node
 	SelectedNode                                                                multiserver.Node
 	Theme, CurrentPath                                                          string
-	Classic                                                                     bool
 	Sections                                                                    []NavSection
 	SecureCookie, UnknownProxy                                                  bool
 	SessionCount                                                                int
@@ -126,7 +132,6 @@ type Server struct {
 	telemetry     *telemetry.History
 	auth          *auth
 	templates     map[string]*template.Template
-	classic       map[string]*template.Template
 	nodes         *multiserver.Registry
 	selectedNode  multiserver.Node
 	historyDB     *statekv.DB
@@ -158,6 +163,10 @@ func funcs() template.FuncMap {
 				n = strconv.Itoa(t)
 			case int64:
 				n = strconv.FormatInt(t, 10)
+			case *uint64:
+				if t != nil {
+					n = strconv.FormatUint(*t, 10)
+				}
 			case uint32:
 				n = strconv.FormatUint(uint64(t), 10)
 			case uint64:
@@ -199,6 +208,32 @@ func funcs() template.FuncMap {
 				return "none"
 			}
 			return time.Unix(unix, 0).Local().Format("2006-01-02 15:04:05")
+		},
+		"anytime": func(v any) string {
+			n, ok := v.(float64)
+			if !ok || n <= 0 {
+				return "never"
+			}
+			return time.Unix(int64(n), 0).Local().Format("2006-01-02 15:04:05")
+		},
+		"stamp": func(v *int64) string {
+			if v == nil {
+				return ""
+			}
+			return time.Unix(*v, 0).Local().Format("2006-01-02 15:04")
+		},
+		"ranked": ranked,
+		"sum": func(m map[string]uint64) (n uint64) {
+			for _, v := range m {
+				n = saturatingAdd(n, v)
+			}
+			return n
+		},
+		"bytes": func(v uint64) string {
+			if v < 1<<20 {
+				return fmt.Sprintf("%d KiB", v>>10)
+			}
+			return fmt.Sprintf("%d MiB", v>>20)
 		},
 		"zoneurl": func(v string) string { return "/zones/" + easydns.Escape(v) },
 		"join":    strings.Join,
@@ -262,7 +297,7 @@ func funcs() template.FuncMap {
 			if v == "noerror" || v == "ok" || v == "healthy" || v == "loaded" {
 				return "ok"
 			}
-			if strings.Contains(v, "fail") || strings.Contains(v, "error") || strings.Contains(v, "expired") || strings.Contains(v, "not loaded") {
+			if strings.Contains(v, "fail") || strings.Contains(v, "error") || strings.Contains(v, "expired") || strings.Contains(v, "not loaded") || strings.Contains(v, "reject") || strings.Contains(v, "refused") || strings.Contains(v, "denied") {
 				return "danger"
 			}
 			if strings.Contains(v, "pend") || strings.Contains(v, "degrad") || strings.Contains(v, "warning") {
@@ -272,6 +307,26 @@ func funcs() template.FuncMap {
 		},
 		"notempty": func(v string) bool { return strings.TrimSpace(v) != "" },
 	}
+}
+
+// Counted is one line of a breakdown.
+type Counted struct {
+	Name  string
+	Count uint64
+}
+
+// ranked sorts counters by size and leaves out what never happened.
+func ranked(m map[string]uint64) []Counted {
+	var out []Counted
+	for k, v := range m {
+		if v > 0 {
+			out = append(out, Counted{k, v})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Count > out[j].Count || out[i].Count == out[j].Count && out[i].Name < out[j].Name
+	})
+	return out
 }
 
 // A feed URL can carry a token in its query, login or fragment. Show where the
@@ -298,33 +353,17 @@ func redactURLs(v any) string {
 	return urlInText.ReplaceAllStringFunc(fmt.Sprint(v), func(u string) string { return safeURL(u) })
 }
 
-// loadTemplates returns the pages in the current look and in the classic one.
-// The classic folder holds only the pages that differ.
-func loadTemplates() (current, classic map[string]*template.Template, err error) {
+func loadTemplates() (map[string]*template.Template, error) {
 	names, err := fs.Glob(assets, "web/templates/pages/*.gohtml")
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	parse := func(page, base, file string) (*template.Template, error) {
-		t, e := template.New("base").Funcs(funcs()).ParseFS(assets, base, file)
-		if e != nil {
-			return nil, fmt.Errorf("template %s: %w", page, e)
-		}
-		return t, nil
-	}
-	current, classic = make(map[string]*template.Template), make(map[string]*template.Template)
+	pages := make(map[string]*template.Template)
 	for _, name := range names {
 		page := strings.TrimSuffix(strings.TrimPrefix(name, "web/templates/pages/"), ".gohtml")
-		if current[page], err = parse(page, "web/templates/base.gohtml", name); err != nil {
-			return nil, nil, err
-		}
-		old := "web/templates/classic/" + page + ".gohtml"
-		if _, e := fs.Stat(assets, old); e != nil {
-			old = name
-		}
-		if classic[page], err = parse(page, "web/templates/classic/base.gohtml", old); err != nil {
-			return nil, nil, err
+		if pages[page], err = template.New("base").Funcs(funcs()).ParseFS(assets, "web/templates/base.gohtml", name); err != nil {
+			return nil, fmt.Errorf("template %s: %w", page, err)
 		}
 	}
-	return current, classic, nil
+	return pages, nil
 }

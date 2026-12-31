@@ -9,7 +9,7 @@
 </section>
 <section class="panel mt-panel">
   <div class="panel-head"><div><h2>Query logging API (runtime)</h2><p>Read-only probe of the selected server's /api/v1/logging response</p></div><span class="tag {{if .Data.LoggingAPISupported}}green{{else}}muted-tag{{end}}">{{if .Data.LoggingAPISupported}}Both streams detected{{else}}Unavailable{{end}}</span></div>
-  <div class="panel-body"><p>{{.Data.LoggingAPIMessage}}</p><p class="muted">The supplied EasyDNS 0.1.9 OpenAPI inventory omits query-logging routes even though they are implemented. The contract matrix therefore does not count them. This probe cannot verify admin-only tail access or mutation privileges.</p><a class="btn-ui" href="/query-log">Open query logs</a></div>
+  <div class="panel-body"><p>{{.Data.LoggingAPIMessage}}</p><p class="muted">EasyDNS before 0.1.11 leaves the query log routes out of its OpenAPI list, so the matrix above does not count them. This probe cannot verify admin-only tail access or mutation privileges.</p><a class="btn-ui" href="/query-log">Open query logs</a></div>
 </section>
 <section class="panel mt-panel">
   <div class="panel-head"><div><h2>Configuration preflight</h2><p>Read-only schema and configuration checks. No reload is performed.</p></div>{{if .Data.Preflight}}<span class="tag {{if .Data.Preflight.Valid}}green{{else}}muted-tag{{end}}">{{if .Data.Preflight.Valid}}No errors{{else}}Errors found{{end}}</span>{{end}}</div>

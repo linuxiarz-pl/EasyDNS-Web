@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0: zone history, saving in one step, more statistics
+
+Made for EasyDNS 0.1.11; older servers keep working.
+
+- Fixed: editing a TXT record could publish broken text. EasyDNS before 0.1.11 returns `v=spf1 mx -all` without quotes and joins the words when it is saved that way. The panel now sends such text in quotes.
+- Zone history with the difference between versions, and restoring an earlier one.
+- Changes collected on the Records page are saved in one step: all of them or none.
+- Queries for each zone; record types, transports, resolver, zone traffic and process counters on Metrics.
+- Records that EasyDNS generates for DNSSEC no longer offer Edit and Delete.
+- Dates are shown in the time zone of the panel server instead of UTC.
+- Rejected operations in the audit log are marked as failed, not as successful.
+- The classic look is removed.
+- Text, buttons and labels in headings, tables and forms line up; the header fits on a phone.
+
 ## 0.2.0: zone file look, light and dark
 
 - New look built around the zone file, with the menu at the top. The start page puts zones that need attention first.

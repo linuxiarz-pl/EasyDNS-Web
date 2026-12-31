@@ -3,32 +3,26 @@
  * /api/v1/stats. No Prometheus/Grafana, artificial points or backfill. */
 (() => {
   'use strict';
-  // The current look sets --chart-* in app.css; classic.css does not, so the
-  // classic look keeps its own palette below.
   const css = getComputedStyle(document.documentElement);
   const token = name => css.getPropertyValue(name).trim();
-  const modern = token('--chart-1') !== '';
   const themed = () => ({
     cyan:token('--chart-1'),amber:token('--chart-2'),green:token('--chart-3'),red:token('--chart-4'),purple:token('--chart-3'),
     grid:token('--chart-grid'),muted:token('--chart-ink'),cursor:token('--chart-cursor')
   });
-  const PALETTE = modern ? themed() : {
-    cyan:'#65d9ee',amber:'#f5b828',green:'#a4df9b',red:'#f08380',purple:'#bd9ae7',
-    grid:'#2c3932',muted:'#91a49a',text:'#e6eee6',background:'#111614',cursor:'#97ad9a77'
-  };
+  const PALETTE = themed();
   // Four validated colours, then the same four with another dash: 16 servers
   // stay distinct without inventing colours nobody can tell apart.
   const DASHES = [[],[8,4],[2,3],[10,3,2,3]];
   const nodeColors = () => [PALETTE.cyan,PALETTE.amber,PALETTE.green,PALETTE.red];
-  const NODE_COLORS = modern ? nodeColors() : [PALETTE.cyan,PALETTE.amber,PALETTE.green,PALETTE.purple,PALETTE.red,'#85a8ff','#e0bf9a','#75d3ad','#d9a6ce','#d1cc83','#b4d5e9','#b48c7e','#a5bb7f','#cc92a1','#8fb5b3','#c6bbd5'];
-  const LEFT = modern ? 64 : 52;
+  const NODE_COLORS = nodeColors();
+  const LEFT = 64;
   const TYPES = {
     queries:{series:[['recursiveRate','Recursive','amber'],['authoritativeRate','Authoritative','cyan']],splitKey:'queryRate',unit:'/s'},
     queryTotal:{series:[['queryRate','Total DNS traffic','cyan']],splitKey:'queryRate',unit:'/s'},
     responses:{series:[['noerror','NOERROR','cyan'],['nxdomain','NXDOMAIN','amber'],['servfail','SERVFAIL','red'],['refused','REFUSED','purple']],splitKey:'noerror',unit:'/s'},
     cache:{series:[['cacheHitRate','Cache hit','green']],splitKey:'cacheHitRate',unit:'%',range:[0,100]},
     latency:{series:[['p50ms','p50','cyan'],['p95ms','p95','amber'],['p99ms','p99','red']],splitKey:'p95ms',unit:'ms'},
-    sources:{series:[['recursiveRate','Recursive','amber'],['authoritativeRate','Authoritative','cyan'],['cacheSourceRate','Cache','green'],['forwardRate','Forward',modern?'red':'purple']],splitKey:'recursiveRate',unit:'/s'},
+    sources:{series:[['recursiveRate','Recursive','amber'],['authoritativeRate','Authoritative','cyan'],['cacheSourceRate','Cache','green'],['forwardRate','Forward','red']],splitKey:'recursiveRate',unit:'/s'},
     cacheTraffic:{series:[['cacheHitsRate','Cache hits','amber'],['cacheMissesRate','Cache misses','cyan']],splitKey:'cacheHitsRate',unit:'/s'},
     security:{series:[['blocked','Blocked','red'],['rateLimitedRate','Rate limited','amber']],splitKey:'blocked',unit:'/s'},
     blocked:{series:[['blocked','Blocked','red']],splitKey:'blocked',unit:'/s'},
@@ -130,7 +124,7 @@
     if(!info || !type) return [];
     const nodes=Array.isArray(info.data.nodes)?info.data.nodes:[];
     if(mode==='split' || (mode==='aggregate' && canvas.dataset.dnsChart==='latency')) {
-      return nodes.map((node,i)=>({label:String(node.name || node.id || 'Server'),color:NODE_COLORS[i%NODE_COLORS.length],dash:modern?DASHES[Math.floor(i/4)%4]:[],points:asPoints(node.samples,type.splitKey)}));
+      return nodes.map((node,i)=>({label:String(node.name || node.id || 'Server'),color:NODE_COLORS[i%NODE_COLORS.length],dash:DASHES[Math.floor(i/4)%4],points:asPoints(node.samples,type.splitKey)}));
     }
     return type.series.map(([key,label,color])=>({label,color:PALETTE[color],points:asPoints(info.data.samples,key)}));
   }
@@ -171,12 +165,12 @@
     if(!Number.isFinite(max)||max<=min) max=min+1;
     const x=t=>p.left+w*(t-from)/span;
     const y=v=>p.top+h*(1-(v-min)/(max-min));
-    ctx.font=modern?'13px '+token('--sans'):'10px ui-monospace,Consolas,monospace';ctx.lineWidth=1;
+    ctx.font='13px '+token('--sans');ctx.lineWidth=1;
     ctx.textBaseline='middle';ctx.textAlign='right';
     const ticks=height<150?2:4;
     for(let i=0;i<=ticks;i++){
       const value=min+(max-min)*i/ticks,py=y(value);
-      ctx.beginPath();ctx.setLineDash(modern?[]:[2,4]);ctx.strokeStyle=PALETTE.grid;
+      ctx.beginPath();ctx.setLineDash([]);ctx.strokeStyle=PALETTE.grid;
       ctx.moveTo(p.left,py);ctx.lineTo(width-p.right,py);ctx.stroke();
       ctx.fillStyle=PALETTE.muted;
       ctx.fillText(formatValue(value,type.unit),p.left-7,py);
@@ -184,17 +178,17 @@
     ctx.setLineDash([]);ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.fillStyle=PALETTE.muted;
     for(const f of [0,.25,.5,.75,1]) ctx.fillText(timeLabel(span,f),p.left+w*f,height-8);
     if(observed.length===0) {
-      ctx.font=(modern?'15px ':'11px ')+(token('--sans')||'sans-serif');ctx.fillStyle=PALETTE.muted;
+      ctx.font='15px '+(token('--sans')||'sans-serif');ctx.fillStyle=PALETTE.muted;
       const hasSamples=allSeries.some(s=>s.points.some(p=>p.time>=from&&p.time<=to));
       const cacheWithoutLookups=canvas.dataset.dnsChart==='cache' && hasSamples;
       ctx.fillText(cacheWithoutLookups?'No defined resolver-cache ratio':'No measured values in this time range',width/2,height/2-5);
-      ctx.font=(modern?'13px ':'10px ')+(token('--sans')||'sans-serif');
-      ctx.fillText(cacheWithoutLookups?'No cache lookups, counter reset or missing polls':'No archived measurements for this period',width/2,height/2+(modern?16:12));
+      ctx.font='13px '+(token('--sans')||'sans-serif');
+      ctx.fillText(cacheWithoutLookups?'No cache lookups, counter reset or missing polls':'No archived measurements for this period',width/2,height/2+16);
       return;
     }
     const maxGap=Math.max(37000,(info.data.stepSeconds||15)*2500);
     for(const s of allSeries){
-      ctx.strokeStyle=s.color;ctx.lineWidth=modern?2:1.85;ctx.setLineDash(s.dash||[]);ctx.lineJoin='round';ctx.beginPath();
+      ctx.strokeStyle=s.color;ctx.lineWidth=2;ctx.setLineDash(s.dash||[]);ctx.lineJoin='round';ctx.beginPath();
       let previous=null, valid=0,one=null;
       for(const point of s.points){
         if(point.value===null || point.time<from || point.time>to){previous=null;continue;}
@@ -233,8 +227,8 @@
         row.append(chip,label,value);tooltip.append(row);
       }
       const relX=x(nearest.time);
-      tooltip.style.left=`${modern?canvas.offsetLeft+(relX>width/2?relX-235:relX+14):Math.max(8,Math.min(width-205,relX-70))}px`;
-      tooltip.style.top=modern?'8px':'53px';tooltip.hidden=false;
+      tooltip.style.left=`${canvas.offsetLeft+(relX>width/2?relX-235:relX+14)}px`;
+      tooltip.style.top='8px';tooltip.hidden=false;
       ctx.strokeStyle=PALETTE.cursor;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(relX,p.top);ctx.lineTo(relX,p.top+h);ctx.stroke();
     }
   }
@@ -254,11 +248,6 @@
     const series=seriesFor(canvas);
     for(const s of series){
       const label=document.createElement('span');label.textContent=s.label;
-      if(!modern){
-        const marker=document.createElement('span');marker.className='legend-dot';marker.style.background=s.color;
-        foot.append(marker,label);
-        continue;
-      }
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),stroke=document.createElementNS('http://www.w3.org/2000/svg','path');
       svg.setAttribute('class','legend-line');svg.setAttribute('viewBox','0 0 24 10');svg.setAttribute('aria-hidden','true');
       for(const [k,v] of [['d','M0 5H24'],['stroke',s.color],['stroke-width','3'],['stroke-dasharray',(s.dash||[]).join(' ')]])stroke.setAttribute(k,v);
@@ -353,13 +342,11 @@
   if(observer)canvases.forEach(c=>observer.observe(c));
   else addEventListener('resize',()=>canvases.forEach(render));
   const paintSwatches=()=>document.querySelectorAll('.fleet-swatch').forEach((el,i)=>{
-    if(!modern)return;
     const c=NODE_COLORS[i%4],d=DASHES[Math.floor(i/4)%4],on=d[0],len=on+d[1];
     el.style.background=d.length?`repeating-linear-gradient(90deg,${c} 0 ${on}px,transparent ${on}px ${len}px)`:c;
   });
   paintSwatches();
   document.addEventListener('themechange',()=>{
-    if(!modern)return;
     Object.assign(PALETTE,themed());NODE_COLORS.splice(0,4,...nodeColors());
     paintSwatches();canvases.forEach(canvas=>{updateLegend(canvas);render(canvas);});
   });

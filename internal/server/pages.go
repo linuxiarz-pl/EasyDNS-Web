@@ -57,9 +57,7 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	if len(errs) > 0 {
 		d.Error = strings.Join(errs, "; ")
 	}
-	if !classicLook(r) {
-		s.startPage(r.Context(), &d)
-	}
+	s.startPage(r.Context(), &d)
 	s.render(w, r, "overview", "Overview", "DNS health, authority and resolver operations.", "overview", "DNS  /  OVERVIEW", d)
 }
 func (s *Server) zones(w http.ResponseWriter, r *http.Request) {
@@ -198,6 +196,12 @@ func (s *Server) zoneRouter(w http.ResponseWriter, r *http.Request) {
 		s.recordForm(w, r, zone, "")
 	case key == "transfers" && r.Method == "GET":
 		s.zoneDetail(w, r, zone, "transfers")
+	case key == "history" && r.Method == "GET":
+		s.zoneDetail(w, r, zone, "history")
+	case key == "restore" && r.Method == "GET":
+		s.zoneRestoreForm(w, r, zone, "")
+	case key == "restore" && r.Method == "POST":
+		s.zoneRestore(w, r, zone)
 	case key == "dnssec" && r.Method == "GET":
 		s.zoneDetail(w, r, zone, "dnssec")
 	case key == "operations" && r.Method == "GET":
@@ -329,6 +333,9 @@ func (s *Server) zoneDetailWith(w http.ResponseWriter, r *http.Request, name, ta
 			}
 		}
 	}
+	if tab == "history" && err == nil {
+		s.zoneHistory(r.Context(), &d, name)
+	}
 	if tab == "transfers" {
 		d.TransferPage = getInt(r.URL.Query().Get("page"), 1, 1, 100000)
 		d.TransferRetentionDays = s.retentionDays
@@ -378,10 +385,8 @@ func (s *Server) zoneDetailWith(w http.ResponseWriter, r *http.Request, name, ta
 		}
 		d.Transfers = d.Transfers[start:end]
 	}
-	if !classicLook(r) {
-		if err == nil {
-			d.Route = s.zoneRoute(r.Context(), zone)
-		}
+	if err == nil {
+		d.Route = s.zoneRoute(r.Context(), zone)
 	}
 	s.render(w, r, "zone", "Zone · "+name, "Zone state, records, transfers and diagnostics.", "zones", "DNS  /  ZONES  /  "+name, d)
 }
@@ -485,7 +490,7 @@ func (s *Server) recordSave(w http.ResponseWriter, r *http.Request, zone, id str
 		s.render(w, r, "record-form", "DNS record", "Modify an authoritative zone.", "zones", "DNS / ZONES / RECORDS", d)
 		return
 	}
-	payload := map[string]any{"name": strings.TrimSpace(d.Form["name"]), "type": strings.ToUpper(d.Form["type"]), "ttl": ttl, "data": strings.TrimSpace(d.Form["data"])}
+	payload := map[string]any{"name": strings.TrimSpace(d.Form["name"]), "type": strings.ToUpper(d.Form["type"]), "ttl": ttl, "data": recordData(d.Form["type"], d.Form["data"])}
 	method, path, notice := "POST", "/api/v1/zones/"+easydns.Escape(zone)+"/records", "record-added"
 	if id != "" {
 		method = "PUT"

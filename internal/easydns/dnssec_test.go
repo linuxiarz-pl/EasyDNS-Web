@@ -2,8 +2,8 @@ package easydns
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
+	"time"
 )
 
 func TestTypedDNSSECParsesNativeZoneJSON(t *testing.T) {
@@ -13,7 +13,7 @@ func TestTypedDNSSECParsesNativeZoneJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	x, err := ParseDNSSEC(v)
-	if err != nil || x.Denial != "nsec3" || x.NSEC3.Salt != "deadbeef" || len(x.Keys) != 1 || x.Keys[0].Tag != 12345 || x.Keys[0].Timing.Successor == nil || len(x.DS) != 1 || !strings.Contains(x.NextEventText(), "UTC") {
+	if err != nil || x.Denial != "nsec3" || x.NSEC3.Salt != "deadbeef" || len(x.Keys) != 1 || x.Keys[0].Tag != 12345 || x.Keys[0].Timing.Successor == nil || len(x.DS) != 1 || x.NextEventText() != time.Unix(1762000000, 0).Format("2006-01-02 15:04") {
 		t.Fatalf("parsed=%+v err=%v", x, err)
 	}
 	y, err := ParseDNSSEC(nil)

@@ -85,7 +85,7 @@ func (s *Server) fetchFleetMetrics(ctx context.Context) ([]FleetMetricsNode, eas
 	}
 	wg.Wait()
 
-	total := easydns.Stats{Responses: map[string]uint64{}, Sources: map[string]uint64{}}
+	total := easydns.Stats{Responses: map[string]uint64{}, Sources: map[string]uint64{}, Types: map[string]uint64{}, Transports: map[string]uint64{}}
 	online := 0
 	for _, n := range result {
 		if !n.Available {
@@ -101,6 +101,12 @@ func (s *Server) fetchFleetMetrics(ctx context.Context) ([]FleetMetricsNode, eas
 		}
 		for k, v := range st.Sources {
 			total.Sources[k] = saturatingAdd(total.Sources[k], v)
+		}
+		for k, v := range st.Types {
+			total.Types[k] = saturatingAdd(total.Types[k], v)
+		}
+		for k, v := range st.Transports {
+			total.Transports[k] = saturatingAdd(total.Transports[k], v)
 		}
 		total.Cache.Entries = saturatingAdd(total.Cache.Entries, st.Cache.Entries)
 		total.Cache.Hits = saturatingAdd(total.Cache.Hits, st.Cache.Hits)

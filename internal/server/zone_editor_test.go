@@ -26,6 +26,10 @@ func batchPanel(t *testing.T, log *[]string, failAt, status int) *Server {
 			}
 			return
 		}
+		if strings.HasSuffix(r.URL.Path, "/records/batch") { // as EasyDNS 0.1.10 answers
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
 		body, _ := io.ReadAll(r.Body)
 		*log = append(*log, r.Method+" "+r.URL.Path+" "+r.Header.Get("If-Match")+" "+string(body))
 		if len(*log) == failAt {
@@ -45,7 +49,7 @@ func batchPanel(t *testing.T, log *[]string, failAt, status int) *Server {
 
 const threeChanges = `[{"op":"add","name":"api","type":"a","ttl":300,"data":"192.0.2.40"},{"op":"update","id":"aa","name":"www","type":"A","ttl":60,"data":"192.0.2.78"},{"op":"delete","id":"bb"}]`
 
-func TestBatchSavesInOrderWithChainedSerial(t *testing.T) {
+func TestBatchOnOlderServerSavesInOrderWithChainedSerial(t *testing.T) {
 	var log []string
 	s := batchPanel(t, &log, 0, 0)
 	w := gapRequest(t, s, s.auth.makeSession(), "POST", "/zones/example.test./records/batch", url.Values{"etag": {`"9"`}, "changes": {threeChanges}})
@@ -59,7 +63,7 @@ func TestBatchSavesInOrderWithChainedSerial(t *testing.T) {
 	}
 }
 
-func TestBatchStopsAndKeepsUnsavedChanges(t *testing.T) {
+func TestBatchOnOlderServerStopsAndKeepsUnsavedChanges(t *testing.T) {
 	for _, status := range []int{http.StatusPreconditionFailed, http.StatusUnprocessableEntity} {
 		var log []string
 		s := batchPanel(t, &log, 2, status)

@@ -20,7 +20,7 @@
 {{if .Message}}<div class="notice {{.MessageType}}" role="alert"><span>{{.Message}}</span><button class="notice-dismiss" type="button">Close</button></div>{{end}}
 {{if not (or (eq .Page "overview") (eq .Page "zone"))}}<div class="page-head"><div><h1>{{.Title}}</h1><p class="page-subtitle">{{.Subtitle}}</p></div>{{if eq .Active "metrics"}}{{template "time_controls" .}}{{end}}</div>{{end}}
 {{template "content" .}}
-<div class="page-end"><footer class="footer">EasyDNS · independent management panel</footer><a href="https://git.linuxiarz.pl/gru/EasyDNS" target="_blank" rel="noopener noreferrer">Documentation</a><form method="post" action="/look"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="look" value="classic"><input type="hidden" name="next" value="{{.CurrentPath}}"><button type="submit" class="link-button">Classic look</button></form></div>
+<div class="page-end"><footer class="footer">EasyDNS · independent management panel</footer><a href="https://git.linuxiarz.pl/gru/EasyDNS" target="_blank" rel="noopener noreferrer">Documentation</a></div>
 </main>
 </body></html>{{end}}
 

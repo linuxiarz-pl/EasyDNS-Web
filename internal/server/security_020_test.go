@@ -163,20 +163,17 @@ func TestBlocklistURLSecretsStayHidden(t *testing.T) {
 		}
 		fmt.Fprint(w, `{}`)
 	}))
-	for _, look := range []string{"", "classic"} {
-		r := httptest.NewRequest("GET", "http://panel.test/blocklists", nil)
-		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: s.auth.makeSession()})
-		r.AddCookie(&http.Cookie{Name: lookCookie, Value: look})
-		w := httptest.NewRecorder()
-		s.Handler().ServeHTTP(w, r)
-		body := w.Body.String()
-		if w.Code != 200 || !strings.Contains(body, "https://feed.example/l.txt") {
-			t.Fatalf("source missing: %d", w.Code)
-		}
-		for _, secret := range []string{"PASS1", "SECRET1", "SECRET2"} {
-			if strings.Contains(body, secret) {
-				t.Errorf("%q look shows %s", look, secret)
-			}
+	r := httptest.NewRequest("GET", "http://panel.test/blocklists", nil)
+	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: s.auth.makeSession()})
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	body := w.Body.String()
+	if w.Code != 200 || !strings.Contains(body, "https://feed.example/l.txt") {
+		t.Fatalf("source missing: %d", w.Code)
+	}
+	for _, secret := range []string{"PASS1", "SECRET1", "SECRET2"} {
+		if strings.Contains(body, secret) {
+			t.Errorf("page shows %s", secret)
 		}
 	}
 }
@@ -196,22 +193,19 @@ func TestLoginPageHidesUsernameAndNoticesExist(t *testing.T) {
 	}
 }
 
-func TestBothLooksRenderEveryPage(t *testing.T) {
+func TestEveryPageRenders(t *testing.T) {
 	s := quietPanel(t)
-	for _, look := range []string{"zonefile", "classic"} {
-		for _, p := range []string{"/", "/zones", "/zones/new", "/zones/import", "/zones/secondary", "/zones/example.test.", "/zones/example.test./records", "/zones/example.test./records/new", "/zones/example.test./dnssec", "/zones/example.test./transfers", "/zones/example.test./operations", "/upstreams", "/cache", "/query", "/policies", "/blocklists", "/views", "/acl", "/rate-limiting", "/metrics", "/query-log", "/audit", "/status", "/configuration"} {
-			r := httptest.NewRequest("GET", "http://panel.test"+p, nil)
-			r.AddCookie(&http.Cookie{Name: sessionCookie, Value: s.auth.makeSession()})
-			r.AddCookie(&http.Cookie{Name: lookCookie, Value: look})
-			w := httptest.NewRecorder()
-			s.Handler().ServeHTTP(w, r)
-			body := w.Body.String()
-			if w.Code != 200 || !strings.HasSuffix(strings.TrimSpace(body), "</html>") {
-				t.Errorf("%s %s: %d, incomplete page", look, p, w.Code)
-			}
-			if strings.Contains(body, ` style="`) || strings.Contains(body, "<script>") {
-				t.Errorf("%s %s breaks the content security policy", look, p)
-			}
+	for _, p := range []string{"/", "/zones", "/zones/new", "/zones/import", "/zones/secondary", "/zones/example.test.", "/zones/example.test./records", "/zones/example.test./records/new", "/zones/example.test./dnssec", "/zones/example.test./transfers", "/zones/example.test./operations", "/upstreams", "/cache", "/query", "/policies", "/blocklists", "/views", "/acl", "/rate-limiting", "/metrics", "/query-log", "/audit", "/status", "/configuration"} {
+		r := httptest.NewRequest("GET", "http://panel.test"+p, nil)
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: s.auth.makeSession()})
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		body := w.Body.String()
+		if w.Code != 200 || !strings.HasSuffix(strings.TrimSpace(body), "</html>") {
+			t.Errorf("%s: %d, incomplete page", p, w.Code)
+		}
+		if strings.Contains(body, ` style="`) || strings.Contains(body, "<script>") {
+			t.Errorf("%s breaks the content security policy", p)
 		}
 	}
 }

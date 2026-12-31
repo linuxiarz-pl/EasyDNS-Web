@@ -44,7 +44,7 @@ func parseDate(t *uint64) string {
 	if t == nil || *t == 0 || *t > 253402300799 {
 		return "none"
 	}
-	return time.Unix(int64(*t), 0).UTC().Format("2006-01-02 15:04 UTC")
+	return time.Unix(int64(*t), 0).Local().Format("2006-01-02 15:04")
 }
 func (d DNSSECInfo) NextEventText() string { return parseDate(d.NextKeyEvent) }
 func (k DNSSECKey) NextEventText() string  { return parseDate(k.NextEvent) }

@@ -4,25 +4,9 @@ import (
 	"net/http"
 )
 
-const lookCookie = "easydns_ui_look"
-
-// classicLook keeps the look from before 0.2.0 available per browser.
-func classicLook(r *http.Request) bool {
-	c, err := r.Cookie(lookCookie)
-	return err == nil && c.Value == "classic"
-}
-func (s *Server) lookSave(w http.ResponseWriter, r *http.Request) {
-	value := "zonefile"
-	if r.FormValue("look") == "classic" {
-		value = "classic"
-	}
-	http.SetCookie(w, &http.Cookie{Name: lookCookie, Value: value, Path: "/", HttpOnly: true, Secure: s.auth.secureCookies(r), SameSite: http.SameSiteLaxMode, MaxAge: 365 * 24 * 60 * 60})
-	redirect(w, r, nodeSwitchDestination(r.FormValue("next")))
-}
-
 const themeCookie = "easydns_ui_theme"
 
-// theme is light unless this browser chose dark. The classic look is always dark.
+// theme is light unless this browser chose dark.
 func theme(r *http.Request) string {
 	if c, err := r.Cookie(themeCookie); err == nil && c.Value == "dark" {
 		return "dark"

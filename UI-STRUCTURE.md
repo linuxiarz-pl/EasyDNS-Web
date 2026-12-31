@@ -1,13 +1,14 @@
 # EasyDNS Web UI structure
 
-## Menu since 0.2.0
+## Menu
 
 The menu is at the top: Start, Zones, Resolver (Upstreams, Cache, DNS lookup), Filtering (Policies, Blocklists, Views, ACL, Rate limiting), Activity (Metrics, Query log, Audit log) and System (Server status, Configuration, and Servers in multi-server mode). Addresses did not change, except for these additions:
 
 - `POST /zones/{zone}/records/batch` saves the changes collected on the Records page.
-- `POST /theme` stores light or dark, `POST /look` stores the current or the classic look. Both only set a cookie.
+- `POST /theme` stores light or dark in a cookie.
+- `/zones/{zone}/history` lists the saved versions of a zone, `/zones/{zone}/restore?serial=N` shows what going back would change, and `POST` to the same address does it.
 
-Without JavaScript, adding, editing and deleting a record still use their own pages. The menu tree below describes the classic look.
+Without JavaScript, adding, editing and deleting a record still use their own pages. The tree below lists the pages.
 
 ## Navigation: default single-server mode
 
@@ -24,7 +25,9 @@ DNS
         Add record              /zones/{zone}/records/new
         Edit record             /zones/{zone}/records/{id}/edit
         Delete record           /zones/{zone}/records/{id}/delete
-      Transfers / History       /zones/{zone}/transfers
+      History                   /zones/{zone}/history
+        Restore a version       /zones/{zone}/restore?serial=N
+      Transfers                 /zones/{zone}/transfers
       DNSSEC (read only)        /zones/{zone}/dnssec
       Operations                /zones/{zone}/operations
         Replace whole zone      /zones/{zone}/replace
@@ -70,7 +73,7 @@ TOP BAR
   Active EasyDNS server         /servers/select (POST, CSRF-protected)
 ```
 
-Every standard page, including Overview, Zones, DNS lookup, Metrics and Server status, then reads from the currently selected EasyDNS installation. The selected node is shown in the eyebrow and sidebar footer. The special Fleet page always summarizes **all** registered servers, not just the active one.
+Every standard page, including Overview, Zones, DNS lookup, Metrics and Server status, then reads from the currently selected EasyDNS installation. The selected node is shown above the page title. The special Fleet page always summarizes **all** registered servers, not just the active one.
 
 The initial local node uses the original API endpoint and generated token/socket. The default label is Primary, but an operator may change it to Secondary or Unassigned. Remote nodes are added explicitly with a separate HTTPS or loopback URL and their own generated EasyDNS control tokens.
 
@@ -112,12 +115,6 @@ An explicit TOML `enabled` flag or `EASYDNS_UI_MULTISERVER` overrides an older s
 The panel reports EasyDNS `error.message` without exposing bearer tokens. ETag conflicts show a dedicated 412 state. Destructive actions use dedicated confirmation pages or explicit phrases. Unavailable servers show degraded/offline probes and do not block other nodes.
 
 The Go service samples `/api/v1/stats` every 15 seconds for each enabled node, keeping up to 24 hours of recent samples per server in RAM and 30 days by default in the persistent binary state database. The authenticated internal `GET /ui/telemetry` serves the selected node in Single mode or multiple per-node histories / aligned aggregate rates in Split and Aggregate modes (`?mode=split|aggregate`). Graphs do not fabricate values when a server is unavailable. Resetting native counters after a server restart is handled without negative QPS.
-
-OLED design uses compact tables, small outline buttons, fine separators and no gradients. Responsive breakpoints: 1570, 1130, 820 and 540 px; fleet topology stacks vertically at narrower widths. `Server status` shows **Health, Readiness, Mode, Uptime and Version** together on one desktop row.
-
-## Reference images vs production data
-
-The accepted images under `design/reference/` define the visual direction, not backend capabilities. Production HTML retains the RustProxy-inspired density, typography, charts and controls but removes fictitious cluster members, per-zone query charts, imaginary transfer progress and unsupported CRUD actions. `design/screenshots/*-demo.png` are browser renders against demo fixtures only.
 
 ## Active-server context and switch behavior
 

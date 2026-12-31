@@ -121,8 +121,11 @@ func (s *Server) startPage(ctx context.Context, d *PageData) {
 			d.SecondaryTotal++
 			row.Signed = "from primary"
 		}
-		if len(z.DNSSEC) > 0 {
+		switch {
+		case len(z.DNSSEC) > 0 || z.Signed != nil && *z.Signed:
 			row.Signed = "signed"
+		case z.IsPrimary() && z.Signed == nil:
+			row.Signed = "not reported"
 		}
 		if row.Late {
 			late = append(late, row)

@@ -16,6 +16,8 @@ The Go panel accesses a selected EasyDNS instance via REST v1 using server-side 
 | Replace complete Primary zone | PUT `/zones/{zone}` | Save all edited records **and SOA** to disk, serial `If-Match` checked at commit, explicit `REPLACE` confirmation; unchanged response handled without a false success, 412/422 retain form edits. Requires the corrected Rust EasyDNS 0.1.7 build. |
 | Delete API-created zone | DELETE `/zones/{zone}` | Only overlay-owned resource |
 | Records list / add | GET/POST `/zones/{zone}/records` | Paginated records and Primary record create |
+| Save several changes | POST `/zones/{zone}/records/batch` | EasyDNS 0.1.11; all or nothing, one new serial; older servers answer 405 and get the changes one by one |
+| Zone history / restore | GET `/zones/{zone}/history`, POST `/zones/{zone}/restore` | EasyDNS 0.1.11; versions kept by the zone journal, restore publishes a new serial |
 | Record by ID / edit / delete | GET/PUT/DELETE `/zones/{zone}/records/{id}` | Direct lookup, ETag-controlled mutation |
 | Secondary sync / NOTIFY / transfer history | POST `/zones/{zone}/sync`, POST `/notify`, GET `/transfers` | Existing native DNS operations |
 | Upstream list / create | GET/POST `/upstreams` | Effective pools and ownership; create API upstream |
