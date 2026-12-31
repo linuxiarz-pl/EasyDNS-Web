@@ -109,7 +109,7 @@ func TestModePreferenceAndExistingSingleServerUI(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("server status unavailable: %d, %s", w.Code, w.Body.String())
 	}
-	if !strings.Contains(w.Body.String(), `VERSION</span><strong>0.1.4</strong>`) {
+	if !strings.Contains(w.Body.String(), `Version</span><strong>0.1.4</strong>`) {
 		t.Fatalf("version missing from status strip: %s", w.Body.String())
 	}
 }

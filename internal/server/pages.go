@@ -57,6 +57,9 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	if len(errs) > 0 {
 		d.Error = strings.Join(errs, "; ")
 	}
+	if !classicLook(r) {
+		s.startPage(r.Context(), &d)
+	}
 	s.render(w, r, "overview", "Overview", "DNS health, authority and resolver operations.", "overview", "DNS  /  OVERVIEW", d)
 }
 func (s *Server) zones(w http.ResponseWriter, r *http.Request) {
@@ -189,6 +192,8 @@ func (s *Server) zoneRouter(w http.ResponseWriter, r *http.Request) {
 		s.zoneDetail(w, r, zone, "records")
 	case key == "records" && r.Method == "POST":
 		s.recordSave(w, r, zone, "")
+	case key == "records/batch" && r.Method == "POST":
+		s.recordBatch(w, r, zone)
 	case key == "records/new" && r.Method == "GET":
 		s.recordForm(w, r, zone, "")
 	case key == "transfers" && r.Method == "GET":
@@ -233,7 +238,12 @@ func (s *Server) readZone(ctx context.Context, zone string) (easydns.Zone, strin
 	return out, etag, err
 }
 func (s *Server) zoneDetail(w http.ResponseWriter, r *http.Request, name, tab string) {
-	d := PageData{Tab: tab, ZoneURL: "/zones/" + easydns.Escape(name)}
+	s.zoneDetailWith(w, r, name, tab, "", "")
+}
+
+// zoneDetailWith can also show a failed save, with the unsaved changes kept.
+func (s *Server) zoneDetailWith(w http.ResponseWriter, r *http.Request, name, tab, problem, pending string) {
+	d := PageData{Tab: tab, Error: problem, Pending: pending, ZoneURL: "/zones/" + easydns.Escape(name)}
 	zone, etag, err := s.readZone(r.Context(), name)
 	if err != nil {
 		d.Error = err.Error()
@@ -367,6 +377,11 @@ func (s *Server) zoneDetail(w http.ResponseWriter, r *http.Request, name, tab st
 			end = len(d.Transfers)
 		}
 		d.Transfers = d.Transfers[start:end]
+	}
+	if !classicLook(r) {
+		if err == nil {
+			d.Route = s.zoneRoute(r.Context(), zone)
+		}
 	}
 	s.render(w, r, "zone", "Zone · "+name, "Zone state, records, transfers and diagnostics.", "zones", "DNS  /  ZONES  /  "+name, d)
 }

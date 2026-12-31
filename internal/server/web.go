@@ -19,7 +19,7 @@ import (
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/telemetry"
 )
 
-//go:embed web/templates/*.gohtml web/templates/pages/*.gohtml web/static/* web/static/vendor/*
+//go:embed web/templates/*.gohtml web/templates/pages/*.gohtml web/templates/classic/*.gohtml web/static/* web/static/vendor/*
 var assets embed.FS
 
 type PageData struct {
@@ -96,6 +96,13 @@ type PageData struct {
 	MetricOnline           int
 	MetricTotal            int
 	MetricHasCache         bool
+	Headline               string
+	StartNote, Pending     string
+	StartZones, Delayed    []StartZone
+	ZoneTotal, LateTotal   int
+	PrimaryTotal           int
+	SecondaryTotal         int
+	Route                  []RouteStop
 }
 type PageView struct {
 	Title, Subtitle, Page, Active, Breadcrumb, User, CSRF, Message, MessageType string
@@ -107,6 +114,8 @@ type PageView struct {
 	Nodes                                                                       []multiserver.Node
 	SelectedNode                                                                multiserver.Node
 	CurrentPath                                                                 string
+	Classic                                                                     bool
+	Sections                                                                    []NavSection
 	SecureCookie, UnknownProxy                                                  bool
 	SessionCount                                                                int
 }
@@ -117,6 +126,7 @@ type Server struct {
 	telemetry     *telemetry.History
 	auth          *auth
 	templates     map[string]*template.Template
+	classic       map[string]*template.Template
 	nodes         *multiserver.Registry
 	selectedNode  multiserver.Node
 	historyDB     *statekv.DB
@@ -176,7 +186,7 @@ func funcs() template.FuncMap {
 					return fmt.Sprintf("%.1f", *x)
 				}
 			}
-			return "—"
+			return "none"
 		},
 		"uptime": func(v uint64) string {
 			d := v / 86400
@@ -186,7 +196,7 @@ func funcs() template.FuncMap {
 		},
 		"when": func(unix int64) string {
 			if unix == 0 {
-				return "—"
+				return "none"
 			}
 			return time.Unix(unix, 0).Local().Format("2006-01-02 15:04:05")
 		},
@@ -200,19 +210,20 @@ func funcs() template.FuncMap {
 			}
 			return false
 		},
+		"list": func(v any) []any { x, _ := v.([]any); return x },
 		"get": func(m map[string]any, k string) any {
 			if m == nil {
-				return "—"
+				return "none"
 			}
 			v, ok := m[k]
 			if !ok || v == nil {
-				return "—"
+				return "none"
 			}
 			return v
 		},
 		"string": func(v any) string {
 			if v == nil {
-				return "—"
+				return "none"
 			}
 			switch t := v.(type) {
 			case string:
@@ -230,12 +241,16 @@ func funcs() template.FuncMap {
 				return fmt.Sprint(t)
 			}
 		},
-		"safeurl": safeURL,
-		"redact":  redactURLs,
-		"list":    func(v any) []any { x, _ := v.([]any); return x },
-		"asjson":  func(v any) string { b, _ := json.MarshalIndent(v, "", "  "); return string(b) },
-		"lower":   strings.ToLower,
-		"eqkind":  strings.EqualFold,
+		"boardtime": boardTime,
+		"clock":     func(unix int64) string { return boardTime(time.Unix(unix, 0)) },
+		"relname":   relativeName,
+		"ttl":       ttlText,
+		"span":      func(v uint64) string { return span(time.Duration(v) * time.Second) },
+		"safeurl":   safeURL,
+		"redact":    redactURLs,
+		"asjson":    func(v any) string { b, _ := json.MarshalIndent(v, "", "  "); return string(b) },
+		"lower":     strings.ToLower,
+		"eqkind":    strings.EqualFold,
 		"selectval": func(m map[string]string, k string) string {
 			if m == nil {
 				return ""
@@ -283,19 +298,33 @@ func redactURLs(v any) string {
 	return urlInText.ReplaceAllStringFunc(fmt.Sprint(v), func(u string) string { return safeURL(u) })
 }
 
-func loadTemplates() (map[string]*template.Template, error) {
+// loadTemplates returns the pages in the current look and in the classic one.
+// The classic folder holds only the pages that differ.
+func loadTemplates() (current, classic map[string]*template.Template, err error) {
 	names, err := fs.Glob(assets, "web/templates/pages/*.gohtml")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	result := make(map[string]*template.Template)
-	for _, name := range names {
-		page := strings.TrimSuffix(strings.TrimPrefix(name, "web/templates/pages/"), ".gohtml")
-		t, e := template.New("base").Funcs(funcs()).ParseFS(assets, "web/templates/base.gohtml", name)
+	parse := func(page, base, file string) (*template.Template, error) {
+		t, e := template.New("base").Funcs(funcs()).ParseFS(assets, base, file)
 		if e != nil {
 			return nil, fmt.Errorf("template %s: %w", page, e)
 		}
-		result[page] = t
+		return t, nil
 	}
-	return result, nil
+	current, classic = make(map[string]*template.Template), make(map[string]*template.Template)
+	for _, name := range names {
+		page := strings.TrimSuffix(strings.TrimPrefix(name, "web/templates/pages/"), ".gohtml")
+		if current[page], err = parse(page, "web/templates/base.gohtml", name); err != nil {
+			return nil, nil, err
+		}
+		old := "web/templates/classic/" + page + ".gohtml"
+		if _, e := fs.Stat(assets, old); e != nil {
+			old = name
+		}
+		if classic[page], err = parse(page, "web/templates/classic/base.gohtml", old); err != nil {
+			return nil, nil, err
+		}
+	}
+	return current, classic, nil
 }

@@ -1,52 +1,33 @@
 {{define "base"}}<!doctype html>
-<html lang="en" data-bs-theme="dark"><head>
+<html lang="en" data-bs-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark"><meta name="theme-color" content="#050706">
+<meta name="color-scheme" content="light"><meta name="theme-color" content="#f7f8f8">
 <title>{{.Title}} · EasyDNS</title>
 <link rel="icon" href="{{asset "favicon.svg"}}" type="image/svg+xml">
 <link rel="stylesheet" href="{{asset "vendor/bootstrap.min.css"}}"><link rel="stylesheet" href="{{asset "app.css"}}">
 <script defer src="{{asset "app.js"}}"></script><script defer src="{{asset "charts.js"}}"></script>
 </head><body>
-<div class="shell">
-<aside class="sidebar" id="sidebar" aria-label="Primary navigation">
-  <div class="brand"><a href="/" aria-label="EasyDNS Overview">EasyDNS</a></div>
-  <div class="sidebar-content">
-   {{if .MultiServer}}<div class="nav-section">FLEET</div>
-   <nav class="sidenav" aria-label="Managed servers"><a {{if eq .Active "servers"}}class="active" aria-current="page"{{end}} href="/servers">Servers</a></nav>
-   {{end}}
-   <div class="nav-section">DNS</div>
-   <nav class="sidenav" aria-label="DNS"><a {{if eq .Active "overview"}}class="active" aria-current="page"{{end}} href="/">Overview</a><a {{if eq .Active "zones"}}class="active" aria-current="page"{{end}} href="/zones">Zones</a><a {{if eq .Active "query"}}class="active" aria-current="page"{{end}} href="/query">DNS lookup</a></nav>
-   <div class="nav-section">RESOLUTION &amp; POLICY</div>
-   <nav class="sidenav" aria-label="Resolution and policy"><a {{if eq .Active "upstreams"}}class="active" aria-current="page"{{end}} href="/upstreams">Upstreams</a><a {{if eq .Active "policies"}}class="active" aria-current="page"{{end}} href="/policies">Policies</a><a {{if eq .Active "views"}}class="active" aria-current="page"{{end}} href="/views">Views</a><a {{if eq .Active "acl"}}class="active" aria-current="page"{{end}} href="/acl">ACL</a><a {{if eq .Active "rate"}}class="active" aria-current="page"{{end}} href="/rate-limiting">Rate limiting</a><a {{if eq .Active "blocklists"}}class="active" aria-current="page"{{end}} href="/blocklists">Blocklists</a></nav>
-   <div class="nav-section">MONITORING &amp; SYSTEM</div>
-   <nav class="sidenav" aria-label="Monitoring"><a {{if eq .Active "cache"}}class="active" aria-current="page"{{end}} href="/cache">Cache</a><a {{if eq .Active "metrics"}}class="active" aria-current="page"{{end}} href="/metrics">Metrics</a><a {{if eq .Active "audit"}}class="active" aria-current="page"{{end}} href="/audit">Audit log</a><a {{if eq .Active "querylog"}}class="active" aria-current="page"{{end}} href="/query-log">Query log</a><a {{if eq .Active "status"}}class="active" aria-current="page"{{end}} href="/status">Server status</a><a {{if eq .Active "configuration"}}class="active" aria-current="page"{{end}} href="/configuration">Configuration</a></nav>
-  </div>
-  <div class="sidebar-foot"><span class="indicator"></span> {{if .MultiServer}}Multi-server enabled<small>Active: {{.SelectedNode.Name}}</small>{{else}}Local control panel<small>EasyDNS API connection</small>{{end}}</div>
-</aside>
-<div class="workspace">
- <header class="topbar"><button class="mobile-menu" type="button" id="menuToggle" aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation">☰</button><div class="breadcrumbs">{{.Breadcrumb}}</div>
- <div class="top-actions">{{if .MultiServer}}
- <form action="/servers/select" method="post" class="node-picker" aria-label="Active EasyDNS server"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.CurrentPath}}"><label class="sr-only" for="active-node">Active server</label><span class="node-picker-label">SERVER</span><select class="field compact-field" id="active-node" name="server_id" data-switch-server>{{range .Nodes}}<option value="{{.ID}}" {{if eq .ID $.SelectedNode.ID}}selected{{end}}>{{.Name}} ({{.Role}})</option>{{end}}</select></form>
- {{end}}<a href="https://git.linuxiarz.pl/gru/EasyDNS" target="_blank" rel="noopener noreferrer" class="tool-button"><svg class="ico"><use href="{{asset "icons.svg"}}#book"/></svg><span>Documentation</span></a><a href="/audit" class="tool-button"><svg class="ico"><use href="{{asset "icons.svg"}}#list"/></svg><span>Audit</span></a><a href="/configuration" class="tool-button"><svg class="ico"><use href="{{asset "icons.svg"}}#settings"/></svg><span>Configuration</span></a><form method="post" action="/logout" class="inline"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button type="submit" class="tool-button"><svg class="ico"><use href="{{asset "icons.svg"}}#logout"/></svg><span>Sign out</span></button></form></div>
- </header>
- <main class="content" id="main">
-   <div class="page-head"><div class="page-head-left"><p class="eyebrow"><span class="indicator"></span> {{if .MultiServer}}Managing {{.SelectedNode.Name}} · {{.SelectedNode.Role}} label{{else}}EasyDNS control room{{end}}</p><h1>{{.Title}}</h1><p class="page-subtitle">{{.Subtitle}}</p></div><div class="page-head-right">{{if or (eq .Active "overview") (eq .Active "metrics")}}
-   <div class="telemetry-toolbar" data-telemetry-toolbar aria-label="Time-series controls">
-     <label class="time-field"><span class="sr-only">Global chart time range</span><select class="field compact-field" data-global-range><option value="15m">Last 15 minutes</option><option value="1h">Last hour</option><option value="6h">Last 6 hours</option><option value="12h">Last 12 hours</option><option value="24h" selected>Last 24 hours</option><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option></select></label>
-     <label class="time-field"><span class="sr-only">Global chart downsampling</span><select class="field compact-field" data-global-step><option value="auto" selected>Downsample: Auto</option><option value="15s">15 seconds</option><option value="30s">30 seconds</option><option value="1m">1 minute</option><option value="5m">5 minutes</option><option value="15m">15 minutes</option><option value="1h">1 hour</option></select></label>
-     <button type="button" class="tool-button" data-telemetry-refresh title="Refresh dashboard measurements"><svg class="ico"><use href="{{asset "icons.svg"}}#refresh"/></svg><span>Refresh now</span></button>
-     {{if eq .Active "metrics"}}<button type="button" class="tool-button" data-telemetry-export title="Export currently displayed chart samples"><svg class="ico"><use href="{{asset "icons.svg"}}#list"/></svg><span>Export CSV</span></button>{{else}}<a href="/metrics" class="tool-button">All metrics</a>{{end}}
-   </div>
-   {{else}}<span class="operator-label">{{.User}}</span>{{end}}</div></div>
-   {{if and .MultiServer (ne .Active "servers")}}<div class="active-server-context" role="status">{{if and (eq .Active "metrics") (ne .Data.MetricsMode "single")}}<span class="context-label"><span class="dot ok"></span>FLEET METRICS</span><strong>All configured servers</strong><span class="context-hint">Charts compare servers; the top selector still controls other DNS pages.</span>{{else}}<span class="context-label"><span class="dot ok"></span>ACTIVE SERVER</span><strong>{{.SelectedNode.Name}}</strong><span class="context-role">{{.SelectedNode.Role}} label</span><span class="context-target mono" title="EasyDNS API target">{{.SelectedNode.URL}}</span><span class="context-hint">All DNS data and actions on this page target this server only.</span>{{end}}</div>{{end}}
-   {{if .Message}}<div class="notice {{.MessageType}}" role="alert"><span>{{.Message}}</span><button class="notice-dismiss" type="button" aria-label="Dismiss notice">×</button></div>{{end}}
-   {{template "content" .}}
-   <footer class="footer">EasyDNS · independent management panel</footer>
- </main>
-</div>
-</div>
-<div id="sidebarOverlay" class="sidebar-overlay" aria-hidden="true"></div>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="masthead"><a class="wordmark" href="/">easydns</a>
+<nav class="lines" aria-label="Main">{{range .Sections}}{{$first := index .Links 0}}<a href="{{$first.URL}}" {{if .Has $.Active}}class="active" {{if eq $first.Key $.Active}}aria-current="page"{{else}}aria-current="true"{{end}}{{end}}>{{.Name}}</a>{{end}}</nav>
+<div class="masthead-end">{{if .MultiServer}}
+<form action="/servers/select" method="post" class="node-picker" aria-label="Active EasyDNS server"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.CurrentPath}}"><label for="active-node">Server</label><select id="active-node" name="server_id" data-switch-server>{{range .Nodes}}<option value="{{.ID}}" {{if eq .ID $.SelectedNode.ID}}selected{{end}}>{{.Name}} ({{.Role}})</option>{{end}}</select></form>{{end}}
+<form method="post" action="/logout"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button type="submit" class="masthead-button">Sign out</button></form></div></header>
+{{range .Sections}}{{if and (.Has $.Active) (gt (len .Links) 1)}}<nav class="stops" aria-label="{{.Name}}">{{range .Links}}<a href="{{.URL}}" {{if eq .Key $.Active}}class="active" aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}{{end}}
+<main class="content" id="main">
+{{if and .MultiServer (ne .Active "servers")}}<div class="active-server-context" role="status">{{if and (eq .Active "metrics") (ne .Data.MetricsMode "single")}}<strong>All configured servers</strong><span>The server chosen above still applies to the other pages.</span>{{else}}<span class="sr-only">ACTIVE SERVER</span><strong>{{.SelectedNode.Name}}</strong><span>{{.SelectedNode.Role}}</span><span class="mono">{{.SelectedNode.URL}}</span>{{end}}</div>{{end}}
+{{if .Message}}<div class="notice {{.MessageType}}" role="alert"><span>{{.Message}}</span><button class="notice-dismiss" type="button">Close</button></div>{{end}}
+{{if not (or (eq .Page "overview") (eq .Page "zone"))}}<div class="page-head"><div><h1>{{.Title}}</h1><p class="page-subtitle">{{.Subtitle}}</p></div>{{if eq .Active "metrics"}}{{template "time_controls" .}}{{end}}</div>{{end}}
+{{template "content" .}}
+<div class="page-end"><footer class="footer">EasyDNS · independent management panel</footer><a href="https://git.linuxiarz.pl/gru/EasyDNS" target="_blank" rel="noopener noreferrer">Documentation</a><form method="post" action="/look"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="look" value="classic"><input type="hidden" name="next" value="{{.CurrentPath}}"><button type="submit" class="link-button">Classic look</button></form></div>
+</main>
 </body></html>{{end}}
+
+{{define "time_controls"}}<div class="telemetry-toolbar" data-telemetry-toolbar aria-label="Time-series controls">
+<label><span class="sr-only">Global chart time range</span><select class="field compact-field" data-global-range><option value="15m">Last 15 minutes</option><option value="1h">Last hour</option><option value="6h">Last 6 hours</option><option value="12h">Last 12 hours</option><option value="24h" selected>Last 24 hours</option><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option></select></label>
+<label><span class="sr-only">Global chart downsampling</span><select class="field compact-field" data-global-step><option value="auto" selected>Downsample: Auto</option><option value="15s">15 seconds</option><option value="30s">30 seconds</option><option value="1m">1 minute</option><option value="5m">5 minutes</option><option value="15m">15 minutes</option><option value="1h">1 hour</option></select></label>
+{{if eq .Active "metrics"}}<button type="button" class="btn-ui" data-telemetry-export>Export CSV</button>{{else}}<a href="/metrics" class="btn-ui">All metrics</a>{{end}}
+<label class="time-scrub">Time <input type="range" min="0" max="1000" value="1000" data-time-scrub><output data-time-output>latest</output></label></div>{{end}}
 
 {{define "chart_controls"}}
 <div class="chart-tools" aria-label="Options for {{.}}">

@@ -3,18 +3,30 @@
  * /api/v1/stats. No Prometheus/Grafana, artificial points or backfill. */
 (() => {
   'use strict';
-  const PALETTE = {
+  // The timetable look sets --chart-* in app.css; classic.css does not, so the
+  // classic look keeps its own palette below.
+  const css = getComputedStyle(document.documentElement);
+  const token = name => css.getPropertyValue(name).trim();
+  const modern = token('--chart-1') !== '';
+  const PALETTE = modern ? {
+    cyan:token('--chart-1'),amber:token('--chart-2'),green:token('--chart-3'),red:token('--chart-4'),purple:token('--chart-3'),
+    grid:token('--chart-grid'),muted:token('--chart-ink'),cursor:token('--chart-cursor')
+  } : {
     cyan:'#65d9ee',amber:'#f5b828',green:'#a4df9b',red:'#f08380',purple:'#bd9ae7',
-    grid:'#2c3932',muted:'#91a49a',text:'#e6eee6',background:'#111614'
+    grid:'#2c3932',muted:'#91a49a',text:'#e6eee6',background:'#111614',cursor:'#97ad9a77'
   };
-  const NODE_COLORS = [PALETTE.cyan,PALETTE.amber,PALETTE.green,PALETTE.purple,PALETTE.red,'#85a8ff','#e0bf9a','#75d3ad','#d9a6ce','#d1cc83','#b4d5e9','#b48c7e','#a5bb7f','#cc92a1','#8fb5b3','#c6bbd5'];
+  // Four validated colours, then the same four with another dash: 16 servers
+  // stay distinct without inventing colours nobody can tell apart.
+  const DASHES = [[],[8,4],[2,3],[10,3,2,3]];
+  const NODE_COLORS = modern ? [PALETTE.cyan,PALETTE.amber,PALETTE.green,PALETTE.red] : [PALETTE.cyan,PALETTE.amber,PALETTE.green,PALETTE.purple,PALETTE.red,'#85a8ff','#e0bf9a','#75d3ad','#d9a6ce','#d1cc83','#b4d5e9','#b48c7e','#a5bb7f','#cc92a1','#8fb5b3','#c6bbd5'];
+  const LEFT = modern ? 64 : 52;
   const TYPES = {
     queries:{series:[['recursiveRate','Recursive','amber'],['authoritativeRate','Authoritative','cyan']],splitKey:'queryRate',unit:'/s'},
     queryTotal:{series:[['queryRate','Total DNS traffic','cyan']],splitKey:'queryRate',unit:'/s'},
     responses:{series:[['noerror','NOERROR','cyan'],['nxdomain','NXDOMAIN','amber'],['servfail','SERVFAIL','red'],['refused','REFUSED','purple']],splitKey:'noerror',unit:'/s'},
     cache:{series:[['cacheHitRate','Cache hit','green']],splitKey:'cacheHitRate',unit:'%',range:[0,100]},
     latency:{series:[['p50ms','p50','cyan'],['p95ms','p95','amber'],['p99ms','p99','red']],splitKey:'p95ms',unit:'ms'},
-    sources:{series:[['recursiveRate','Recursive','amber'],['authoritativeRate','Authoritative','cyan'],['cacheSourceRate','Cache','green'],['forwardRate','Forward','purple']],splitKey:'recursiveRate',unit:'/s'},
+    sources:{series:[['recursiveRate','Recursive','amber'],['authoritativeRate','Authoritative','cyan'],['cacheSourceRate','Cache','green'],['forwardRate','Forward',modern?'red':'purple']],splitKey:'recursiveRate',unit:'/s'},
     cacheTraffic:{series:[['cacheHitsRate','Cache hits','amber'],['cacheMissesRate','Cache misses','cyan']],splitKey:'cacheHitsRate',unit:'/s'},
     security:{series:[['blocked','Blocked','red'],['rateLimitedRate','Rate limited','amber']],splitKey:'blocked',unit:'/s'},
     blocked:{series:[['blocked','Blocked','red']],splitKey:'blocked',unit:'/s'},
@@ -39,6 +51,7 @@
   const chartData = new Map();
   const hoverTime = new WeakMap();
   let requestNo = 0;
+  let scrub = 1;
   let latestError = '';
 
   function loadPrefs() {
@@ -68,7 +81,7 @@
       const {from,to} = chartData.get(canvas) || {};
       if (!from || !to) return;
       const px=ev.clientX-rect.left;
-      hoverTime.set(canvas,from+(Math.max(52,Math.min(rect.width-12,px))-52)/(rect.width-64)*(to-from));
+      hoverTime.set(canvas,from+(Math.max(LEFT,Math.min(rect.width-12,px))-LEFT)/(rect.width-LEFT-12)*(to-from));
       render(canvas);
     });
     canvas.addEventListener('pointerleave',()=>{
@@ -115,7 +128,7 @@
     if(!info || !type) return [];
     const nodes=Array.isArray(info.data.nodes)?info.data.nodes:[];
     if(mode==='split' || (mode==='aggregate' && canvas.dataset.dnsChart==='latency')) {
-      return nodes.map((node,i)=>({label:String(node.name || node.id || 'Server'),color:NODE_COLORS[i%NODE_COLORS.length],points:asPoints(node.samples,type.splitKey)}));
+      return nodes.map((node,i)=>({label:String(node.name || node.id || 'Server'),color:NODE_COLORS[i%NODE_COLORS.length],dash:modern?DASHES[Math.floor(i/4)%4]:[],points:asPoints(node.samples,type.splitKey)}));
     }
     return type.series.map(([key,label,color])=>({label,color:PALETTE[color],points:asPoints(info.data.samples,key)}));
   }
@@ -145,7 +158,7 @@
     const ctx=canvas.getContext('2d');if(!ctx) return;
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,width,height);
-    const p={left:52,right:12,top:11,bottom:29};
+    const p={left:LEFT,right:12,top:11,bottom:29};
     const w=width-p.left-p.right,h=height-p.top-p.bottom;
     const {from,to}=info;
     const span=Math.max(1000,to-from);
@@ -156,11 +169,12 @@
     if(!Number.isFinite(max)||max<=min) max=min+1;
     const x=t=>p.left+w*(t-from)/span;
     const y=v=>p.top+h*(1-(v-min)/(max-min));
-    ctx.font='10px ui-monospace,Consolas,monospace';ctx.lineWidth=1;
+    ctx.font=modern?'13px '+token('--sans'):'10px ui-monospace,Consolas,monospace';ctx.lineWidth=1;
     ctx.textBaseline='middle';ctx.textAlign='right';
-    for(let i=0;i<=4;i++){
-      const value=min+(max-min)*i/4,py=y(value);
-      ctx.beginPath();ctx.setLineDash([2,4]);ctx.strokeStyle=PALETTE.grid;
+    const ticks=height<150?2:4;
+    for(let i=0;i<=ticks;i++){
+      const value=min+(max-min)*i/ticks,py=y(value);
+      ctx.beginPath();ctx.setLineDash(modern?[]:[2,4]);ctx.strokeStyle=PALETTE.grid;
       ctx.moveTo(p.left,py);ctx.lineTo(width-p.right,py);ctx.stroke();
       ctx.fillStyle=PALETTE.muted;
       ctx.fillText(formatValue(value,type.unit),p.left-7,py);
@@ -168,17 +182,17 @@
     ctx.setLineDash([]);ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.fillStyle=PALETTE.muted;
     for(const f of [0,.25,.5,.75,1]) ctx.fillText(timeLabel(span,f),p.left+w*f,height-8);
     if(observed.length===0) {
-      ctx.font='11px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle=PALETTE.muted;
+      ctx.font=(modern?'15px ':'11px ')+(token('--sans')||'sans-serif');ctx.fillStyle=PALETTE.muted;
       const hasSamples=allSeries.some(s=>s.points.some(p=>p.time>=from&&p.time<=to));
       const cacheWithoutLookups=canvas.dataset.dnsChart==='cache' && hasSamples;
       ctx.fillText(cacheWithoutLookups?'No defined resolver-cache ratio':'No measured values in this time range',width/2,height/2-5);
-      ctx.font='10px ui-monospace,Consolas,monospace';
-      ctx.fillText(cacheWithoutLookups?'No cache lookups, counter reset or missing polls':'No archived measurements for this period',width/2,height/2+12);
+      ctx.font=(modern?'13px ':'10px ')+(token('--sans')||'sans-serif');
+      ctx.fillText(cacheWithoutLookups?'No cache lookups, counter reset or missing polls':'No archived measurements for this period',width/2,height/2+(modern?16:12));
       return;
     }
     const maxGap=Math.max(37000,(info.data.stepSeconds||15)*2500);
     for(const s of allSeries){
-      ctx.strokeStyle=s.color;ctx.lineWidth=1.85;ctx.lineJoin='round';ctx.beginPath();
+      ctx.strokeStyle=s.color;ctx.lineWidth=modern?2:1.85;ctx.setLineDash(s.dash||[]);ctx.lineJoin='round';ctx.beginPath();
       let previous=null, valid=0,one=null;
       for(const point of s.points){
         if(point.value===null || point.time<from || point.time>to){previous=null;continue;}
@@ -187,10 +201,14 @@
         else ctx.lineTo(px,py);
         previous=point;valid++;one=point;
       }
-      ctx.stroke();
+      ctx.stroke();ctx.setLineDash([]);
       if(valid===1 && one){ctx.fillStyle=s.color;ctx.beginPath();ctx.arc(x(one.time),y(one.value),2.7,0,Math.PI*2);ctx.fill();}
     }
     const hover=hoverTime.get(canvas);
+    if(!hover && scrub<1){
+      const at=x(from+span*scrub);
+      ctx.strokeStyle=PALETTE.cursor;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(at,p.top);ctx.lineTo(at,p.top+h);ctx.stroke();
+    }
     const tooltip=canvas.closest('.chart-card')?.querySelector('.chart-tooltip');
     if(hover && tooltip){
       let nearest=null;
@@ -205,7 +223,7 @@
       });
       tooltip.replaceChildren();
       const heading=document.createElement('strong');
-      heading.textContent=new Date(nearest.time).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      heading.textContent=new Date(nearest.time).toLocaleString('en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
       tooltip.append(heading);
       for(const item of nearSeries){
         const row=document.createElement('div'),chip=document.createElement('i'),label=document.createElement('span'),value=document.createElement('b');
@@ -213,10 +231,18 @@
         row.append(chip,label,value);tooltip.append(row);
       }
       const relX=x(nearest.time);
-      tooltip.style.left=`${Math.max(8,Math.min(width-205,relX-70))}px`;
-      tooltip.style.top='53px';tooltip.hidden=false;
-      ctx.strokeStyle='#97ad9a77';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(relX,p.top);ctx.lineTo(relX,p.top+h);ctx.stroke();
+      tooltip.style.left=`${modern?canvas.offsetLeft+(relX>width/2?relX-235:relX+14):Math.max(8,Math.min(width-205,relX-70))}px`;
+      tooltip.style.top=modern?'8px':'53px';tooltip.hidden=false;
+      ctx.strokeStyle=PALETTE.cursor;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(relX,p.top);ctx.lineTo(relX,p.top+h);ctx.stroke();
     }
+  }
+  // The value shown beside a line: the latest, or the one at the time slider.
+  function valueAt(points,info) {
+    const measured=points.filter(q=>q.value!==null);
+    if(scrub>=1||!info)return measured[measured.length-1];
+    const at=info.from+(info.to-info.from)*scrub;
+    const near=measured.reduce((best,q)=>!best||Math.abs(q.time-at)<Math.abs(best.time-at)?q:best,null);
+    return near && Math.abs(near.time-at)<=Math.max(37000,(info.data.stepSeconds||15)*2500)?near:null;
   }
   function updateLegend(canvas) {
     const foot=canvas.closest('.chart-card')?.querySelector('[data-chart-legend]');
@@ -225,9 +251,19 @@
     foot.replaceChildren();
     const series=seriesFor(canvas);
     for(const s of series){
-      const marker=document.createElement('span');marker.className='legend-dot';marker.style.background=s.color;
       const label=document.createElement('span');label.textContent=s.label;
-      foot.append(marker,label);
+      if(!modern){
+        const marker=document.createElement('span');marker.className='legend-dot';marker.style.background=s.color;
+        foot.append(marker,label);
+        continue;
+      }
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),stroke=document.createElementNS('http://www.w3.org/2000/svg','path');
+      svg.setAttribute('class','legend-line');svg.setAttribute('viewBox','0 0 24 10');svg.setAttribute('aria-hidden','true');
+      for(const [k,v] of [['d','M0 5H24'],['stroke',s.color],['stroke-width','3'],['stroke-dasharray',(s.dash||[]).join(' ')]])stroke.setAttribute(k,v);
+      svg.append(stroke);
+      const last=valueAt(s.points,info),value=document.createElement('span');
+      value.className='legend-value';value.textContent=last?formatValue(last.value,TYPES[canvas.dataset.dnsChart].unit):'no data';
+      const item=document.createElement('span');item.className='legend-item';item.append(svg,label,value);foot.append(item);
     }
     const note=document.createElement('small');
     note.className='chart-sampling-note';
@@ -304,9 +340,21 @@
   for(const select of [globalRange,globalStep])select?.addEventListener('change',()=>{savePrefs();poll();});
   toolbar?.querySelector('[data-telemetry-refresh]')?.addEventListener('click',()=>location.reload());
   toolbar?.querySelector('[data-telemetry-export]')?.addEventListener('click',exportCSV);
+  const slider=toolbar?.querySelector('[data-time-scrub]'),shown=toolbar?.querySelector('[data-time-output]');
+  slider?.addEventListener('input',()=>{
+    scrub=Number(slider.value)/Number(slider.max);
+    const info=chartData.get(canvases[0]);
+    shown.textContent=scrub>=1||!info?'latest':new Date(info.from+(info.to-info.from)*scrub).toLocaleString('en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+    canvases.forEach(canvas=>{updateLegend(canvas);render(canvas);});
+  });
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(entries=>entries.forEach(e=>render(e.target))):null;
   if(observer)canvases.forEach(c=>observer.observe(c));
   else addEventListener('resize',()=>canvases.forEach(render));
+  document.querySelectorAll('.fleet-swatch').forEach((el,i)=>{
+    if(!modern)return;
+    const c=NODE_COLORS[i%4],d=DASHES[Math.floor(i/4)%4],on=d[0],len=on+d[1];
+    el.style.background=d.length?`repeating-linear-gradient(90deg,${c} 0 ${on}px,transparent ${on}px ${len}px)`:c;
+  });
   poll();
   setInterval(()=>{if(!document.hidden)poll();},15000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll();});

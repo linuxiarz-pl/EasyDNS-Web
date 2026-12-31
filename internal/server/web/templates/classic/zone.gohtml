@@ -1,0 +1,98 @@
+{{define "content"}}
+<div class="status-strip panel zone-strip">
+ <div class="strip-cell"><span>ZONE STATE</span><strong><span class="dot {{statusclass .Data.Zone.StateText}}"></span>{{.Data.Zone.StateText}}</strong></div>
+ <div class="strip-cell"><span>SERIAL</span><strong class="mono">{{.Data.Zone.SerialText}}</strong></div>
+ <div class="strip-cell"><span>TYPE</span><strong>{{.Data.Zone.Kind}}</strong></div>
+ <div class="strip-cell"><span>RECORDS</span><strong>{{.Data.Zone.Records}}</strong></div>
+ <div class="strip-cell"><span>TRANSFER / SYNC</span><strong>{{if .Data.Zone.IsSecondary}}{{.Data.Zone.SyncText}}{{else}}—{{end}}</strong></div>
+ <div class="strip-cell"><span>LAST SYNC</span><strong class="small-text">{{.Data.Zone.LastSync}}</strong></div>
+</div>
+<div class="tabs" role="navigation" aria-label="Zone views">
+ <a {{if eq .Data.Tab "overview"}}class="tab active" aria-current="page"{{else}}class="tab"{{end}} href="{{.Data.ZoneURL}}">Overview</a>
+ <a {{if eq .Data.Tab "records"}}class="tab active" aria-current="page"{{else}}class="tab"{{end}} href="{{.Data.ZoneURL}}/records">Records</a>
+ <a {{if eq .Data.Tab "transfers"}}class="tab active" aria-current="page"{{else}}class="tab"{{end}} href="{{.Data.ZoneURL}}/transfers">Transfers / History</a>
+ <a {{if eq .Data.Tab "dnssec"}}class="tab active" aria-current="page"{{else}}class="tab"{{end}} href="{{.Data.ZoneURL}}/dnssec">DNSSEC</a>
+ <a {{if eq .Data.Tab "operations"}}class="tab active" aria-current="page"{{else}}class="tab"{{end}} href="{{.Data.ZoneURL}}/operations">Operations</a>
+</div>
+{{if eq .Data.Tab "overview"}}
+<div class="dashboard-lower three-cards">
+ <section class="panel"><div class="panel-head"><div><h2>Zone status</h2><p>Live authoritative store state</p></div></div><div class="panel-body compact"><div class="data-row"><span>Zone name</span><strong class="mono">{{.Data.Zone.Name}}</strong></div><div class="data-row"><span>Loaded</span><strong>{{if .Data.Zone.Loaded}}Yes{{else}}No{{end}}</strong></div><div class="data-row"><span>Expired</span><strong class="{{if .Data.Zone.Expired}}danger{{else}}success{{end}}">{{if .Data.Zone.Expired}}Yes{{else}}No{{end}}</strong></div><div class="data-row"><span>Journal entries</span><strong>{{.Data.Zone.JournalEntries}}</strong></div><div class="data-row"><span>View associations</span><strong>{{if .Data.Zone.Views}}{{join .Data.Zone.Views ", "}}{{else}}Default{{end}}</strong></div></div></section>
+ <section class="panel"><div class="panel-head"><div><h2>Transfer &amp; notification</h2><p>Configured values from zone detail</p></div></div><div class="panel-body compact"><div class="data-row"><span>NOTIFY targets</span><strong>{{len .Data.Zone.Config.Notify}}</strong></div><div class="data-row"><span>Transfer ACL entries</span><strong>{{len .Data.Zone.Config.TransferACL}}</strong></div><div class="data-row"><span>Primaries</span><strong>{{len .Data.Zone.Config.Primaries}}</strong></div><div class="data-row"><span>NOTIFY sent</span><strong>{{int .Data.Zone.Status.NotifiesSent}}</strong></div><div class="data-row"><span>NOTIFY failed</span><strong>{{int .Data.Zone.Status.NotifiesFailed}}</strong></div></div></section>
+ <section class="panel"><div class="panel-head"><div><h2>Secondary refresh</h2><p>Only applicable to secondary zones</p></div></div><div class="panel-body compact"><div class="data-row"><span>Last successful</span><strong class="small-text">{{.Data.Zone.LastSync}}</strong></div><div class="data-row"><span>Last error</span><strong class="danger">{{if .Data.Zone.Status.LastError}}{{.Data.Zone.Status.LastError}}{{else}}—{{end}}</strong></div><div class="data-row"><span>Serial</span><strong>{{.Data.Zone.SerialText}}</strong></div></div></section>
+</div>
+<div class="section-actions"><a class="btn-ui" href="{{.Data.ZoneURL}}/export">Export zone snapshot</a>{{if .Data.Zone.APIManaged}}<a class="btn-ui" href="{{.Data.ZoneURL}}/settings">Zone settings</a>{{end}}<a class="btn-ui btn-primary-ui" href="{{.Data.ZoneURL}}/records">View DNS records</a><a class="btn-ui" href="{{.Data.ZoneURL}}/transfers">Transfer history</a><a class="btn-ui" href="{{.Data.ZoneURL}}/operations">Zone operations</a></div>
+{{else if eq .Data.Tab "records"}}
+<section class="panel">
+  <div class="toolbar">
+    <form class="toolbar-form" method="get" action="{{.Data.ZoneURL}}/records" aria-label="Record filters">
+      <input class="field field-search" name="name" placeholder="Record name begins with..." aria-label="Filter record names" value="{{selectval .Data.Filter "name"}}">
+      <select class="field field-select" aria-label="Record type" name="type">
+        <option value="">All types</option>
+        {{range $type := filterRecordTypes}}<option value="{{$type}}" {{if eq (selectval $.Data.Filter "type") $type}}selected{{end}}>{{$type}}</option>{{end}}
+      </select>
+      <label class="record-dnssec-toggle" title="Exclude RRSIG, DNSKEY, NSEC/NSEC3, DS, CDS and other DNSSEC records from the record list">
+        <input type="checkbox" name="hide_dnssec" value="1" data-record-filter-toggle {{if .Data.HideDNSSEC}}checked{{end}}>
+        <span>Hide DNSSEC records</span>
+      </label>
+      <button type="submit" class="btn-ui"><svg class="ico"><use href="{{asset "icons.svg"}}#search"/></svg>Filter</button>
+    </form>
+    <div class="toolbar-end">
+      <span class="subtle desktop-only">{{if .Data.HideDNSSEC}}DNSSEC records hidden{{else}}{{int .Data.Pagination.Total}} records{{end}}</span>
+      {{if .Data.IsPrimary}}<a class="btn-ui btn-primary-ui" href="{{.Data.ZoneURL}}/records/new"><svg class="ico"><use href="{{asset "icons.svg"}}#plus"/></svg>Add record</a>{{else}}<span class="tag muted-tag">Secondary · read-only</span>{{end}}
+    </div>
+  </div>
+  <div class="table-scroll"><table class="data-table"><thead><tr><th>NAME</th><th>TYPE</th><th>RDATA</th><th>TTL</th>{{if .Data.IsPrimary}}<th class="right">ACTIONS</th>{{end}}</tr></thead><tbody>
+  {{range .Data.Records}}
+  <tr><td class="mono entity">{{.Name}}</td><td><span class="tag green">{{.Type}}</span></td><td class="mono rdata">{{.Data}}</td><td class="mono">{{.TTL}}</td>{{if $.Data.IsPrimary}}<td class="right">{{if ne .Type "SOA"}}<div class="row-actions"><a href="{{$.Data.ZoneURL}}/records/{{.ID}}/edit" class="icon-button" aria-label="Edit record {{.Name}}" title="Edit"><svg class="ico"><use href="{{asset "icons.svg"}}#edit"/></svg></a><a href="{{$.Data.ZoneURL}}/records/{{.ID}}/delete" class="icon-button danger-hover" aria-label="Delete record {{.Name}}" title="Delete"><svg class="ico"><use href="{{asset "icons.svg"}}#trash"/></svg></a></div>{{else}}<span class="subtle" title="SOA is managed by zone replacement">Managed</span>{{end}}</td>{{end}}</tr>
+  {{else}}<tr><td class="empty" colspan="{{if .Data.IsPrimary}}5{{else}}4{{end}}">{{if .Data.HideDNSSEC}}No non-DNSSEC records match these filters. Uncheck the box to show all records.{{else}}No records returned for this filter.{{end}}</td></tr>{{end}}
+  </tbody></table></div>
+  <div class="table-footer">
+    <span>{{if .Data.HideDNSSEC}}{{len .Data.Records}} matching records · page {{.Data.Pagination.Page}} · {{int .Data.Pagination.Total}} total before DNSSEC filtering{{else}}{{len .Data.Records}} / {{int .Data.Pagination.Total}} records · page {{.Data.Pagination.Page}}{{end}}</span>
+    <div class="pagination-ui">
+      {{if .Data.RecordsPrevURL}}<a class="btn-ui btn-small" href="{{.Data.RecordsPrevURL}}">Previous</a>{{end}}
+      {{if .Data.RecordsNextURL}}<a class="btn-ui btn-small" href="{{.Data.RecordsNextURL}}">Next</a>{{end}}
+    </div>
+  </div>
+</section>
+<div class="notice-inline mt-panel">Writes are protected with the zone serial ETag. SOA records are managed through whole-zone replacement; secondaries are read-only.</div>
+{{else if eq .Data.Tab "transfers"}}
+<section class="panel"><div class="panel-head"><div><h2>Zone transfer history</h2><p>Recorded inbound and outbound AXFR / IXFR events · archived {{.Data.TransferRetentionDays}} days (when persistence is enabled)</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>TIME</th><th>DIRECTION</th><th>TYPE</th><th>PEER</th><th>SERIAL</th><th>RECORDS</th><th>DURATION</th><th>RESULT</th></tr></thead><tbody>{{range .Data.Transfers}}<tr><td class="mono subtle">{{when .TimeUnix}}</td><td>{{.Direction}}</td><td><span class="tag green">{{.Kind}}</span></td><td class="mono">{{.Peer}}</td><td class="mono">{{if .Serial}}{{.Serial}}{{else}}—{{end}}</td><td>{{.Records}}</td><td class="mono">{{.DurationMS}} ms</td><td><span class="dot {{if .OK}}ok{{else}}danger{{end}}"></span>{{if .OK}}Completed{{else}}{{if .Error}}{{.Error}}{{else}}Failed{{end}}{{end}}</td></tr>{{else}}<tr><td class="empty" colspan="8">No recorded transfers. Only events observed by EasyDNS Web are archived; this is not a live transfer queue.</td></tr>{{end}}</tbody></table></div>
+<div class="table-footer"><span>{{.Data.TransferCount}} archived transfer events · page {{.Data.TransferPage}} of {{.Data.TransferPages}}</span><div class="pagination-ui">{{if gt .Data.TransferPage 1}}<a class="btn-ui btn-small" href="{{.Data.ZoneURL}}/transfers?page={{dec .Data.TransferPage}}">Previous</a>{{end}}{{if lt .Data.TransferPage .Data.TransferPages}}<a class="btn-ui btn-small" href="{{.Data.ZoneURL}}/transfers?page={{inc .Data.TransferPage}}">Next</a>{{end}}</div></div></section>
+{{else if eq .Data.Tab "dnssec"}}
+
+<section class="panel">
+  <div class="panel-head"><div><h2>DNSSEC signing status</h2><p>Parsed from the signed zone's native EasyDNS JSON. Read-only; key rollover remains managed by EasyDNS.</p></div>{{if .Data.DNSSECInfo}}<span class="tag green">Signed</span>{{else}}<span class="tag muted-tag">No signing status</span>{{end}}</div>
+  {{if .Data.DNSSECInfo}}
+  <div class="panel-body compact">
+   <div class="dnssec-summary">
+    <div><small>DENIAL METHOD</small><strong>{{.Data.DNSSECInfo.Denial}}</strong></div>
+    <div><small>KEYS</small><strong>{{len .Data.DNSSECInfo.Keys}}</strong></div>
+    <div><small>DS FOR PARENT</small><strong>{{len .Data.DNSSECInfo.DS}}</strong></div>
+    <div><small>NEXT KEY EVENT (UTC)</small><strong>{{.Data.DNSSECInfo.NextEventText}}</strong></div>
+   </div>
+   {{if .Data.DNSSECInfo.NSEC3}}<h3>NSEC3 parameters</h3><div class="data-row"><span>Hash iterations</span><strong>{{.Data.DNSSECInfo.NSEC3.Iterations}}</strong></div><div class="data-row"><span>Salt (hex)</span><strong class="mono">{{if .Data.DNSSECInfo.NSEC3.Salt}}{{.Data.DNSSECInfo.NSEC3.Salt}}{{else}}No salt{{end}}</strong></div><div class="data-row"><span>Opt-out</span><strong>{{if .Data.DNSSECInfo.NSEC3.OptOut}}Enabled{{else}}Disabled{{end}}</strong></div>{{end}}
+  </div>
+  <div class="panel-head"><div><h2>Signing keys</h2><p>KSK, ZSK and CSK lifecycle from the API</p></div></div>
+  <div class="table-scroll"><table class="data-table"><thead><tr><th>TAG</th><th>ROLE</th><th>ALGORITHM</th><th>STATE</th><th>MANAGED</th><th>PUBLISHED (UTC)</th><th>ACTIVE (UTC)</th><th>NEXT EVENT (UTC)</th></tr></thead><tbody>
+  {{range .Data.DNSSECInfo.Keys}}<tr><td class="mono">{{.Tag}}</td><td><span class="tag green">{{.Role}}</span></td><td class="mono">{{.Algorithm}}</td><td><span class="dot {{statusclass .State}}"></span>{{.State}}</td><td>{{if .Managed}}Automatic{{else}}Manual{{end}}</td><td class="mono subtle">{{.PublishedText}}</td><td class="mono subtle">{{.ActiveText}}</td><td class="mono subtle">{{.NextEventText}}</td></tr>{{else}}<tr><td colspan="8" class="empty">No signing keys returned.</td></tr>{{end}}
+  </tbody></table></div>
+  <div class="panel-body compact">
+   <h3>DS records for parent delegation</h3><p class="muted">Publish the matching DS record at the parent zone/registrar. The panel never updates the registrar automatically.</p>
+   {{range .Data.DNSSECInfo.DS}}<div class="dnssec-ds mono">{{.}}</div>{{else}}<div class="empty">No parent DS records returned.</div>{{end}}
+   {{if .Data.DNSSECInfo.PendingDS}}<h3 class="mt-4">Waiting for parent DS</h3><p class="muted">Key tags requiring DS confirmation: {{range $i,$tag:=.Data.DNSSECInfo.PendingDS}}{{if $i}}, {{end}}{{$tag}}{{end}}</p>{{end}}
+   <details class="mt-panel"><summary>Show raw EasyDNS DNSSEC JSON</summary><pre class="code-block">{{asjson .Data.Zone.DNSSEC}}</pre></details>
+  </div>
+  {{else}}<div class="panel-body"><div class="empty">No DNSSEC signing status returned for this zone. It may be unsigned or not loaded.</div></div>{{end}}
+</section>
+{{else if eq .Data.Tab "operations"}}
+<div class="operations-grid"><section class="panel"><div class="panel-head"><div><h2>Supported zone actions</h2><p>Available operations depend on the zone role and configuration</p></div></div><div class="panel-body">
+ {{if .Data.Zone.IsSecondary}}<form method="post" action="{{.Data.ZoneURL}}/sync" class="operation"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="confirm" value="yes"><div><strong>Synchronize secondary</strong><small>Request an immediate refresh from its primary.</small></div><button class="btn-ui" type="submit"><svg class="ico"><use href="{{asset "icons.svg"}}#refresh"/></svg>Sync now</button></form>{{end}}
+ {{if .Data.Zone.Config.Notify}}<form method="post" action="{{.Data.ZoneURL}}/notify" class="operation"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="confirm" value="yes"><div><strong>Send DNS NOTIFY</strong><small>{{len .Data.Zone.Config.Notify}} configured targets · HTTP 202 means accepted, not delivered</small></div><button class="btn-ui" type="submit"><svg class="ico"><use href="{{asset "icons.svg"}}#bell"/></svg>Send NOTIFY</button></form>{{end}}
+ {{if .Data.Zone.IsPrimary}}<div class="operation"><div><strong>Replace zone contents</strong><small>The currently loaded snapshot can be prefilled and exported. Review changes carefully.</small></div><a href="{{.Data.ZoneURL}}/replace" class="btn-ui">Replace zone</a></div>{{end}}
+ <div class="operation"><div><strong>Export zone snapshot</strong><small>Download the active DNS records as a normalized zone file (not the original source with comments).</small></div><a href="{{.Data.ZoneURL}}/export" class="btn-ui">Export zone</a></div>
+ <div class="operation"><div><strong>Zone configuration</strong><small>Transfer ACL, NOTIFY, primaries, views and existing TSIG key names. API-owned zones only.</small></div><a href="{{.Data.ZoneURL}}/settings" class="btn-ui">{{if .Data.Zone.APIManaged}}Edit settings{{else}}View ownership{{end}}</a></div>
+ {{if .Data.Zone.APIManaged}}<div class="operation"><div><strong>Delete API-created zone</strong><small>Only zones created in the API overlay can be deleted.</small></div><a href="{{.Data.ZoneURL}}/delete" class="btn-ui btn-danger-ui">Delete zone</a></div>{{end}}
+ {{if and (not .Data.Zone.IsSecondary) (not .Data.Zone.IsPrimary)}}<div class="empty">Zone operations require a loaded zone.</div>{{end}}
+ </div></section><section class="panel"><div class="panel-head"><div><h2>Configured transfer access</h2><p>Effective zone configuration</p></div></div><div class="panel-body"><h3>Transfer ACL</h3>{{range .Data.Zone.Config.TransferACL}}<div class="data-row mono">{{.}}</div>{{else}}<p class="muted">No transfer ACL entries.</p>{{end}}<h3 class="mt-4">NOTIFY targets</h3>{{range .Data.Zone.Config.Notify}}<div class="data-row mono">{{.}}</div>{{else}}<p class="muted">No NOTIFY targets.</p>{{end}}<h3 class="mt-4">Primary servers</h3>{{range .Data.Zone.Config.Primaries}}<div class="data-row mono">{{.}}</div>{{else}}<p class="muted">No primary servers in this zone configuration.</p>{{end}}</div></section></div>
+{{end}}
+{{end}}

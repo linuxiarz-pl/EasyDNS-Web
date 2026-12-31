@@ -67,8 +67,8 @@ func TestQueryLogStreamsAndCursorIsolation(t *testing.T) {
 	}
 	body := zone.Body.String()
 	for _, want := range []string{
-		"Authoritative query history", "Resolver queries", "14", "SAMPLED OUT", "DROPPED EVENTS",
-		"Log rotated", "Older entries", "source=authoritative", "stream=zone-query", "f%3A9%4042", "name=\"source\"", "CACHED",
+		"Authoritative query history", "Resolver queries", "14", "Sampled out", "Dropped events",
+		"Log rotated", "Older entries", "source=authoritative", "stream=zone-query", "f%3A9%4042", "name=\"source\"", "Cached",
 		`action="/query-log/zone-query/configure"`,
 	} {
 		if !strings.Contains(body, want) {

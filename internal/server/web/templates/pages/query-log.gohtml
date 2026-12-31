@@ -5,12 +5,12 @@
 </nav>
 {{if .Data.QueryLogStatus}}
 <div class="status-strip panel zone-strip">
- <div class="strip-cell"><span>REQUESTED</span><strong>{{if get .Data.QueryLogStatus "enabled"}}Enabled{{else}}Disabled{{end}}</strong></div>
- <div class="strip-cell"><span>WRITER</span><strong>{{if get .Data.QueryLogStatus "active"}}Active{{else}}Idle{{end}}</strong></div>
- <div class="strip-cell"><span>WRITTEN EVENTS</span><strong>{{int (get .Data.QueryLogStatus "written_total")}}</strong></div>
- <div class="strip-cell"><span>SAMPLED OUT</span><strong>{{int (get .Data.QueryLogStatus "sampled_out_total")}}</strong></div>
- <div class="strip-cell"><span>DROPPED EVENTS</span><strong>{{with (get .Data.QueryLogStatus "queue")}}{{int (get . "dropped_total")}}{{end}}</strong></div>
- <div class="strip-cell"><span>WRITE ERRORS</span><strong>{{int (get .Data.QueryLogStatus "write_errors_total")}}</strong></div>
+ <div class="strip-cell"><span>Requested</span><strong>{{if get .Data.QueryLogStatus "enabled"}}Enabled{{else}}Disabled{{end}}</strong></div>
+ <div class="strip-cell"><span>Writer</span><strong>{{if get .Data.QueryLogStatus "active"}}Active{{else}}Idle{{end}}</strong></div>
+ <div class="strip-cell"><span>Written events</span><strong>{{int (get .Data.QueryLogStatus "written_total")}}</strong></div>
+ <div class="strip-cell"><span>Sampled out</span><strong>{{int (get .Data.QueryLogStatus "sampled_out_total")}}</strong></div>
+ <div class="strip-cell"><span>Dropped events</span><strong>{{with (get .Data.QueryLogStatus "queue")}}{{int (get . "dropped_total")}}{{end}}</strong></div>
+ <div class="strip-cell"><span>Write errors</span><strong>{{int (get .Data.QueryLogStatus "write_errors_total")}}</strong></div>
 </div>
 {{if and (get .Data.QueryLogStatus "enabled") (not (get .Data.QueryLogStatus "active"))}}<div class="notice-inline mt-panel">The stream is enabled, but no event categories are selected. EasyDNS intentionally keeps the writer idle. Select at least one category below to begin recording.</div>{{end}}
 <section class="panel mt-panel">
@@ -41,7 +41,7 @@
   </div>
   <div class="form-actions"><button class="btn-ui btn-primary-ui" type="submit">Apply filters</button><a class="btn-ui" href="/query-log?stream={{.Data.QueryLogStream}}">Clear</a></div>
  </form>
- <div class="table-scroll"><table class="data-table"><thead><tr><th>TIMESTAMP (UTC)</th><th>CLIENT</th><th>DOMAIN</th><th>TYPE</th><th>RCODE</th><th>DECISION</th><th>SOURCE</th><th>CACHED</th><th>LATENCY, µs</th></tr></thead><tbody>
+ <div class="table-scroll"><table class="data-table"><thead><tr><th>Timestamp (UTC)</th><th>Client</th><th>Domain</th><th>Type</th><th>Rcode</th><th>Decision</th><th>Source</th><th>Cached</th><th>LATENCY, µs</th></tr></thead><tbody>
   {{range .Data.QueryLogItems}}<tr>{{if index . "text"}}<td class="mono break-any" colspan="9">{{index . "text"}}</td>{{else}}<td class="mono">{{string (get . "timestamp")}}</td><td class="mono">{{string (get . "client")}}</td><td class="mono break-any">{{string (get . "qname")}}</td><td>{{string (get . "qtype")}}</td><td>{{string (get . "rcode")}}</td><td>{{string (get . "decision")}}</td><td>{{string (get . "source")}}</td><td>{{if get . "cached"}}Yes{{else}}No{{end}}</td><td class="mono">{{string (get . "latency_us")}}</td>{{end}}</tr>{{else}}<tr><td class="empty" colspan="9">No matching events recorded for this stream. Logging may be disabled, idle, or the file may be empty.</td></tr>{{end}}
  </tbody></table></div>
  <div class="panel-body">{{if .Data.QueryLogRotated}}<p>Log rotated since the previous page. Results now refer to the current file.</p>{{end}}{{if and .Data.QueryLogHasMore .Data.QueryLogNextURL}}<a class="btn-ui" href="{{.Data.QueryLogNextURL}}">Older entries</a>{{end}}</div>

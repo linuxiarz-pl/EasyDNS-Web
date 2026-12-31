@@ -801,7 +801,7 @@ func (r *Registry) Compare(ctx context.Context, zone string) ([]Comparison, erro
 		wg.Add(1)
 		go func(i int, n Node) {
 			defer wg.Done()
-			v := Comparison{Node: n, Serial: "—"}
+			v := Comparison{Node: n, Serial: "none"}
 			_, api, _, ok := r.Get(n.ID)
 			if !ok {
 				v.Error = "Server removed"

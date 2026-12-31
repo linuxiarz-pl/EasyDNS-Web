@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -55,14 +56,14 @@ func New(cfg config.Config) (*Server, error) {
 		}
 	}
 	local, client, history := registry.Default()
-	ts, err := loadTemplates()
+	ts, classic, err := loadTemplates()
 	if err != nil {
 		if db != nil {
 			db.Close()
 		}
 		return nil, err
 	}
-	return &Server{cfg: cfg, api: client, telemetry: history, auth: a, templates: ts, nodes: registry, selectedNode: local, historyDB: db, retentionDays: cfg.RetentionDays}, nil
+	return &Server{cfg: cfg, api: client, telemetry: history, auth: a, templates: ts, classic: classic, nodes: registry, selectedNode: local, historyDB: db, retentionDays: cfg.RetentionDays}, nil
 }
 func (s *Server) Run(ctx context.Context) error {
 	go s.nodes.Run(ctx)
@@ -146,7 +147,7 @@ func (s *Server) authorized(w http.ResponseWriter, r *http.Request) {
 			// A deleted/invalid selection must never silently redirect DNS writes
 			// to the local server. This also makes a stale browser cookie visible.
 			clearNodeCookie(w, s.auth.secureCookies(r))
-			if r.Method == http.MethodPost && r.URL.Path != "/servers/select" && r.URL.Path != "/logout" && r.URL.Path != "/logout-all" && r.URL.Path != "/configuration/multi-server" {
+			if r.Method == http.MethodPost && r.URL.Path != "/servers/select" && r.URL.Path != "/logout" && r.URL.Path != "/logout-all" && r.URL.Path != "/look" && r.URL.Path != "/configuration/multi-server" {
 				http.Error(w, "Selected server no longer exists. No DNS operation was performed. Choose a server on the Servers page.", http.StatusConflict)
 				return
 			}
@@ -170,6 +171,8 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 		s.endSession(w, r, nil)
 	case r.URL.Path == "/logout-all" && r.Method == "POST":
 		s.endSession(w, r, s.auth.sessions.revokeAll())
+	case r.URL.Path == "/look" && r.Method == "POST":
+		s.lookSave(w, r)
 	case r.URL.Path == "/servers" && r.Method == "GET":
 		if !s.nodes.Enabled() {
 			redirect(w, r, "/configuration?notice=server-inventory-disabled#multi-server-preference")
@@ -300,7 +303,12 @@ func csrf(r *http.Request) string {
 	return ""
 }
 func (s *Server) render(w http.ResponseWriter, r *http.Request, page, title, subtitle, active, breadcrumb string, d PageData) {
-	t, ok := s.templates[page]
+	old := classicLook(r)
+	set := s.templates
+	if old {
+		set = s.classic
+	}
+	t, ok := set[page]
 	if !ok {
 		http.Error(w, "Missing template", http.StatusInternalServerError)
 		return
@@ -314,7 +322,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, page, title, sub
 		alert = d.Error
 		kind = "danger"
 	}
-	v := PageView{Page: page, Title: title, Subtitle: subtitle, Active: active, Breadcrumb: breadcrumb, User: s.cfg.Username, CSRF: csrf(r), Message: alert, MessageType: kind, Data: d, BuildVersion: Version, MultiServer: s.nodes.Enabled(), CanEditMultiServer: !s.cfg.MultiServerExplicit, LocalRoleConfigured: s.cfg.LocalRoleExplicit, SelectedNode: s.selectedNode, CurrentPath: r.URL.RequestURI(), SecureCookie: s.auth.secureCookies(r), UnknownProxy: s.auth.unknownProxy(r), SessionCount: s.auth.sessions.count()}
+	v := PageView{Page: page, Title: title, Subtitle: subtitle, Active: active, Breadcrumb: breadcrumb, User: s.cfg.Username, CSRF: csrf(r), Message: alert, MessageType: kind, Data: d, BuildVersion: Version, MultiServer: s.nodes.Enabled(), CanEditMultiServer: !s.cfg.MultiServerExplicit, LocalRoleConfigured: s.cfg.LocalRoleExplicit, SelectedNode: s.selectedNode, CurrentPath: r.URL.RequestURI(), Classic: old, Sections: navigation(s.nodes.Enabled()), SecureCookie: s.auth.secureCookies(r), UnknownProxy: s.auth.unknownProxy(r), SessionCount: s.auth.sessions.count()}
 	if s.nodes.Enabled() {
 		v.Nodes = s.nodes.All()
 	}
@@ -389,6 +397,8 @@ func notice(n string) (string, string) {
 		return "Multi-server management is disabled. Saved remote connections are retained but inactive.", "ok"
 	case "server-inventory-disabled":
 		return "Server inventory requires Multi-server management. Enable it in panel settings or in your deployment configuration.", "warn"
+	case "records-saved":
+		return "All changes saved.", "ok"
 	case "source-updated":
 		return "Blocklist source saved.", "ok"
 	case "source-deleted":
@@ -429,6 +439,12 @@ func (s *Server) telemetryJSON(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(map[string]any{"samples": smp, "error": errText, "lastPoll": last, "intervalSeconds": int(telemetry.PollInterval / time.Second), "range": window.Range, "step": window.Step, "stepSeconds": window.StepSeconds, "from": window.From, "to": window.To, "retentionHours": s.retentionDays * 24, "persistent": s.historyDB != nil})
 }
+func (s *Server) loginTemplate(r *http.Request) *template.Template {
+	if classicLook(r) {
+		return s.classic["login"]
+	}
+	return s.templates["login"]
+}
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.auth.parseSession(r); ok {
 		redirect(w, r, "/")
@@ -436,7 +452,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = s.templates["login"].ExecuteTemplate(w, "login", map[string]any{"Error": ""})
+	_ = s.loginTemplate(r).ExecuteTemplate(w, "login", map[string]any{"Error": "", "Username": s.cfg.Username})
 }
 func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	if !sameOrigin(r) {
@@ -453,12 +469,12 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	u := r.Form.Get("username")
 	if !s.auth.reserveLogin(client) {
 		w.WriteHeader(http.StatusTooManyRequests)
-		_ = s.templates["login"].ExecuteTemplate(w, "login", map[string]any{"Error": "Too many attempts. Try again later."})
+		_ = s.loginTemplate(r).ExecuteTemplate(w, "login", map[string]any{"Error": "Too many attempts. Try again later.", "Username": s.cfg.Username})
 		return
 	}
 	if !s.auth.verify(u, pass) {
 		w.WriteHeader(http.StatusUnauthorized)
-		_ = s.templates["login"].ExecuteTemplate(w, "login", map[string]any{"Error": "Invalid credentials."})
+		_ = s.loginTemplate(r).ExecuteTemplate(w, "login", map[string]any{"Error": "Invalid credentials.", "Username": s.cfg.Username})
 		return
 	}
 	s.auth.clearFailure(client)
@@ -475,6 +491,8 @@ func formLimit(path string) int64 {
 		return 2 << 20
 	case path == "/policies":
 		return 1 << 20 // allowlist
+	case strings.HasPrefix(path, "/zones/") && strings.HasSuffix(path, "/records/batch"):
+		return 512 << 10
 	case strings.HasPrefix(path, "/zones/") && strings.Contains(path, "/records"):
 		return 16 << 10
 	default:

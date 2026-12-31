@@ -144,7 +144,7 @@ func (z Zone) StateText() string {
 }
 func (z Zone) SerialText() string {
 	if z.Serial == nil {
-		return "—"
+		return "none"
 	}
 	return fmt.Sprint(*z.Serial)
 }
@@ -165,7 +165,7 @@ func (z Zone) SyncText() string {
 }
 func (z Zone) LastSync() string {
 	if z.Status.LastSuccessUnix == nil {
-		return "—"
+		return "never"
 	}
 	return time.Unix(*z.Status.LastSuccessUnix, 0).UTC().Format("2006-01-02 15:04:05 UTC")
 }

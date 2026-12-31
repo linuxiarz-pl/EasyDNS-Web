@@ -42,7 +42,7 @@ type KeyTiming struct {
 
 func parseDate(t *uint64) string {
 	if t == nil || *t == 0 || *t > 253402300799 {
-		return "—"
+		return "none"
 	}
 	return time.Unix(int64(*t), 0).UTC().Format("2006-01-02 15:04 UTC")
 }
@@ -54,7 +54,7 @@ func (k DNSSECKey) RetiredText() string    { return parseDate(k.Timing.Retired) 
 func (k DNSSECKey) DSSeenText() string     { return parseDate(k.Timing.DSSeen) }
 func (k DNSSECKey) SuccessorText() string {
 	if k.Timing.Successor == nil {
-		return "—"
+		return "none"
 	}
 	return fmt.Sprint(*k.Timing.Successor)
 }
