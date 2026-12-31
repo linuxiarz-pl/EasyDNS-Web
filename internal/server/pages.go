@@ -204,6 +204,16 @@ func (s *Server) zoneRouter(w http.ResponseWriter, r *http.Request) {
 		s.zoneRestore(w, r, zone)
 	case key == "dnssec" && r.Method == "GET":
 		s.zoneDetail(w, r, zone, "dnssec")
+	case key == "dnssec" && r.Method == "POST":
+		s.signingSave(w, r, zone)
+	case key == "dnssec/ds-seen" && r.Method == "POST":
+		s.signingSeen(w, r, zone)
+	case key == "dnssec/off" && (r.Method == "GET" || r.Method == "POST"):
+		s.signingOff(w, r, zone)
+	case key == "updates" && r.Method == "GET":
+		s.zoneDetail(w, r, zone, "updates")
+	case key == "updates" && r.Method == "POST":
+		s.updatesSave(w, r, zone)
 	case key == "operations" && r.Method == "GET":
 		s.zoneDetail(w, r, zone, "operations")
 	case key == "settings" && r.Method == "GET":
@@ -261,7 +271,12 @@ func (s *Server) zoneDetailWith(w http.ResponseWriter, r *http.Request, name, ta
 			if parseError != nil {
 				d.Error = parseError.Error()
 			}
+			s.loadSigning(r.Context(), &d, name)
 		}
+	}
+	if tab == "updates" && err == nil {
+		s.loadUpdates(r.Context(), &d, name)
+		d.Form = formValues(r, "key", "match", "name", "types")
 	}
 	if tab == "records" {
 		v := r.URL.Query()

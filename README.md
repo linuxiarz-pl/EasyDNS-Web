@@ -1,9 +1,13 @@
 # EasyDNS Web
 
-## EasyDNS Web 0.5.0: ANAME records, transfers over TLS
+## EasyDNS Web 0.6.0: DNSSEC, keys and update rules
 
-Made for **EasyDNS 0.1.14**, and works with older servers: pages that need a newer server say so.
+Made for **EasyDNS 0.1.15**, and works with older servers: pages that need a newer server say so.
 
+- **DNSSEC** tab of a zone: sign it with one button and get the DS record in the pieces a registrar asks for. The tab says when a new DS record has to be entered, during a key or algorithm change too. "Stop signing" first explains the safe order. Zones signed in a configuration file are shown but not changed. Needs EasyDNS 0.1.15.
+- **Keys** (menu Zones): make a TSIG key for a router, a secondary or a certificate client, give it a new secret, delete it. The secret is shown **once**, right after it is made; the panel does not store it. HMAC-MD5 is there for old devices such as MikroTik. Needs EasyDNS 0.1.15.
+- **Updates** tab of a zone: which key may change which names and record types by dynamic update (RFC 2136). Example for a router with a changing address: make the key `router.example.com`, then on this tab choose it, "exactly this name", `office`, `A AAAA`. Needs EasyDNS 0.1.15.
+- **DNSSEC exceptions** (menu Resolver): do not check the signatures of a domain whose owner made a mistake, for an hour up to 30 days or until you remove it. Needs EasyDNS 0.1.15.
 - **Right now**: the most asked names, clients, blocked and failing names of the last minutes, refreshed by itself.
 - **Check** tab of a zone: mistakes in its records, the serial on every name server, delegation and DS in the parent zone.
 - **Find records** in all zones, and **replace an address** in all zones after a preview.
@@ -32,7 +36,7 @@ Existing blocklist source, protection, client policies, DNS and multi-server wor
 - 15 measured chart types from existing `/api/v1/stats` fields (DNS throughput, sources, result codes, cache, latency, policy, rate limiting, errors); no Prometheus/Grafana scraping or fictitious host CPU data.
 - Durable binary key/value history: actual 15-second samples retained **30 days by default**, most recent 24 hours cached in RAM, restored across panel restarts; gaps and counter resets remain missing, including fleet aggregates.
 - Secure administrator login, session/CSRF protection, safe confirmations and separate ETag/If-Match concurrency handling for DNS record and zone settings changes.
-- Additional zone settings: Secondary AXFR/IXFR parameters and outgoing TSIG; Primary IXFR journal size and TSIG-authenticated RFC 2136 updates (key references only).
+- Additional zone settings: Secondary AXFR/IXFR parameters and outgoing TSIG; Primary IXFR journal size and TSIG-authenticated RFC 2136 updates.
 - Configuration → API diagnostics: compare the selected EasyDNS server OpenAPI contract to panel workflows and run read-only on-disk configuration validation.
 - Persistent zone-transfer and audit-log history (default 30-day retention); background archival; structured DNSSEC key, NSEC3 and DS views; uniform Primary/Secondary action buttons.
 
@@ -71,8 +75,8 @@ With optional multi-server enabled, the server overview links directly to the **
 EasyDNS itself must already be installed and running. Install the matching EasyDNS Web package:
 
 ```bash
-sudo apt install ./easydns-ui_0.5.0-1_amd64.deb
-# On ARM64, use easydns-ui_0.5.0-1_arm64.deb instead.
+sudo apt install ./easydns-ui_0.6.0-1_amd64.deb
+# On ARM64, use easydns-ui_0.6.0-1_arm64.deb instead.
 sudo systemctl status easydns-ui
 sudo cat /etc/easydns-ui/panel.password
 ```

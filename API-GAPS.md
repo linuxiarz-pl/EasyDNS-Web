@@ -28,8 +28,8 @@
 
 - **Własność konfiguracji:** API modyfikuje `api-overlay.yaml`; nie nadpisuje zasobów z `config.yaml` ani `include:`. Nowa strefa Primary tworzy także plik ze strefą; Secondary pobiera zawartość przez AXFR/IXFR. Strefy z plików źródłowych są tylko do odczytu w edytorze konfiguracji.
 - **Źródło danych:** eksport zawiera bieżące rekordy ze znormalizowanej strefy, nie oryginalny plik z komentarzami i `$INCLUDE`.
-- **Bezpieczeństwo:** TSIG key refs to nazwy już istniejących kluczy; sekretów, rotacji kluczy, tokenów zdalnych ani certyfikatów TLS nie wystawiamy w przeglądarce ani jako edytowalne pola.
-- **Infrastruktura:** API nie realizuje tworzenia natywnego klastra DNS, wyboru lidera, kworum, orkiestracji stref na zdalnych instalacjach, zmiany listenerów/restartu procesu, zarządzania cyklem kluczy DNSSEC, długoterminowej bazy historii zapytań DNS, per-zone QPS czy ETA transferu. EasyDNS 0.1.9 udostępnia natomiast ograniczony odczyt bieżących plików `resolver-query` i `zone-query` (admin only) oraz ich niezależną konfigurację. Wiele tych funkcji wymaga odrębnych podsystemów, a nie samego REST endpointu.
+- **Bezpieczeństwo:** sekret klucza TSIG jest pokazywany raz, w odpowiedzi na jego utworzenie lub wymianę (EasyDNS 0.1.15), i nie jest zapisywany w panelu; tokenów zdalnych ani certyfikatów TLS nie wystawiamy w przeglądarce ani jako edytowalne pola.
+- **Infrastruktura:** API nie realizuje tworzenia natywnego klastra DNS, wyboru lidera, kworum, orkiestracji stref na zdalnych instalacjach, zmiany listenerów/restartu procesu, długoterminowej bazy historii zapytań DNS, per-zone QPS czy ETA transferu. EasyDNS 0.1.9 udostępnia natomiast ograniczony odczyt bieżących plików `resolver-query` i `zone-query` (admin only) oraz ich niezależną konfigurację. Wiele tych funkcji wymaga odrębnych podsystemów, a nie samego REST endpointu.
 - **Multi-server:** panel wybiera docelową instancję API; nie zapewnia natywnej replikacji ani automatycznego konfigurowania wszystkich węzłów. Każda instancja może natomiast tworzyć własne strefy Secondary przez REST.
 
 ## Poprawki trwałości 0.1.7 / 0.1.4

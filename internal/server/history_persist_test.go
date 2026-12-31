@@ -70,7 +70,7 @@ func TestBackgroundCaptureAndDNSSECUI(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, "/transfers"):
 			fmt.Fprintf(w, `{"items":[{"time_unix":%d,"kind":"axfr","direction":"inbound","peer":"192.0.2.1","ok":true}]}`, now)
 		case r.URL.Path == "/api/v1/zones/one.example./dnssec":
-			fmt.Fprint(w, `{}`)
+			http.NotFound(w, r) // before 0.1.15: the state comes with the zone
 		case r.URL.Path == "/api/v1/zones/one.example.":
 			fmt.Fprint(w, `{"name":"one.example.","kind":"primary","loaded":true,"dnssec":{"denial":"nsec3","nsec3":{"iterations":0,"salt":"ab12","opt_out":false},"keys":[{"tag":354,"role":"csk","algorithm":"EcdsaP256Sha256","state":"active","managed":true,"timing":{"published":1760000000,"active":1760000000},"next_event":1761000000}],"ds":["354 13 2 ABCDEF<script>alert(1)</script>"],"pending_ds":[354],"next_key_event":1761000000}}`)
 		default:
@@ -97,7 +97,7 @@ func TestBackgroundCaptureAndDNSSECUI(t *testing.T) {
 		t.Fatalf("background audit capture failed %+v %v", rows, err)
 	}
 	w := panelRequest(t, s, "GET", "/zones/one.example./dnssec", nil, nil)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "Signing keys") || !strings.Contains(w.Body.String(), "NSEC3 parameters") || !strings.Contains(w.Body.String(), "ABCDEF&lt;script&gt;") || strings.Contains(w.Body.String(), "ABCDEF<script>") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "needs EasyDNS 0.1.15") || !strings.Contains(w.Body.String(), "NSEC3 (0 iterations, salt ab12)") || !strings.Contains(w.Body.String(), "ABCDEF&lt;script&gt;") || strings.Contains(w.Body.String(), "ABCDEF<script>") {
 		t.Fatalf("DNSSEC structured template not escaped: %d %s", w.Code, w.Body.String())
 	}
 	w = panelRequest(t, s, "GET", "/zones", nil, nil)

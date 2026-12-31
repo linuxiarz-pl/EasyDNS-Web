@@ -12,6 +12,7 @@ All state-changing browser actions are POST and require a per-session HMAC CSRF 
 
 - Keep EasyDNS API on loopback or Unix socket, and panel on loopback behind a TLS proxy, or access over SSH tunnel.
 - Restrict who can read `/etc/easydns/data/control.token`: token is admin-level access to DNS.
+- The secret of a TSIG key is in one page only: the answer to making or renewing it. That page is sent with `Cache-Control: no-store`; the secret is not in an address, a cookie, a log or the history file.
 - Prefer a protected token file or Docker secret mount; TOML and `.env` can also contain explicit bearer tokens when their access is strictly restricted. Never expose tokens to HTML or browser JavaScript.
 - After an incident use **Configuration, Sign out everywhere**, then change the password.
 - Rotate the panel password in `/etc/easydns-ui/config.toml` (or `panel.password` if using the default password file), or via Docker Compose `.env`; restart or recreate the service.

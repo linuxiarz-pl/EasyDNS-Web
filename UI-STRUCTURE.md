@@ -33,7 +33,10 @@ DNS
         Restore a version       /zones/{zone}/restore?serial=N
       Check                     /zones/{zone}/check
       Transfers                 /zones/{zone}/transfers
-      DNSSEC (read only)        /zones/{zone}/dnssec
+      DNSSEC                    /zones/{zone}/dnssec
+        The parent has it       POST /zones/{zone}/dnssec/ds-seen
+        Stop signing (confirm)  /zones/{zone}/dnssec/off
+      Updates (key rules)       /zones/{zone}/updates
       Operations                /zones/{zone}/operations
         Replace whole zone      /zones/{zone}/replace
         Delete zone             /zones/{zone}/delete

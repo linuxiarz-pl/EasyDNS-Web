@@ -5,9 +5,9 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        VERSION: "0.5.0"
+        VERSION: "0.6.0"
         BUILD_ID: "${EASYDNS_UI_BUILD_ID:-}"
-    image: easydns-web:0.5.0
+    image: easydns-web:0.6.0
     restart: unless-stopped
     init: true
     read_only: true

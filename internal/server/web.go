@@ -122,6 +122,15 @@ type PageData struct {
 	Found                  *easydns.Found
 	IsAddress              bool
 	Replaced               *easydns.Replaced
+	Signing                *easydns.ZoneDNSSEC
+	SigningNote            string
+	Updates                *easydns.UpdateRules
+	UpdatesNote            string
+	Keys                   []easydns.TSIGKey
+	KeysNote               string
+	NewKey                 *easydns.TSIGKey
+	Exceptions             *easydns.UncheckedDomains
+	ExceptionsNote         string
 }
 type PageView struct {
 	Title, Subtitle, Page, Active, Breadcrumb, User, CSRF, Message, MessageType string
@@ -172,6 +181,18 @@ func funcs() template.FuncMap {
 			}
 			i := slices.Index(recordTypes, "CNAME") + 1
 			return slices.Insert(slices.Clone(recordTypes), i, "ANAME")
+		},
+		"signingAlgorithms": func() []Choice {
+			return []Choice{{"ecdsap256", "ECDSA P-256, accepted everywhere"}, {"ed25519", "Ed25519, shorter, not at every registrar"}, {"ecdsap384", "ECDSA P-384"}, {"ed448", "Ed448, few resolvers check it"}}
+		},
+		"keyAlgorithms": func() []Choice {
+			return []Choice{{"hmac-sha256", "HMAC-SHA256"}, {"hmac-sha384", "HMAC-SHA384"}, {"hmac-sha512", "HMAC-SHA512"}, {"hmac-md5", "HMAC-MD5, only for old devices such as MikroTik"}}
+		},
+		"updateMatches": func() []Choice {
+			return []Choice{{"name", "exactly this name"}, {"subdomain", "this name and all below it"}, {"wildcard", "only names below it"}, {"zonesub", "every name in the zone"}}
+		},
+		"exceptionTimes": func() []Choice {
+			return []Choice{{"60", "1 hour"}, {"1440", "1 day"}, {"10080", "1 week"}, {"43200", "30 days"}, {"0", "until I remove it"}}
 		},
 		"blockActions":        func() []string { return []string{"nxdomain", "refused", "null", "address", "nodata"} },
 		"listViewResolutions": func() []string { return []string{"inherit", "refuse", "recursive", "forward", "forwardthenrecursive"} },
@@ -344,6 +365,9 @@ func funcs() template.FuncMap {
 		"notempty": func(v string) bool { return strings.TrimSpace(v) != "" },
 	}
 }
+
+// Choice is an option of a select: what is sent and what is shown.
+type Choice struct{ Value, Text string }
 
 // Counted is one line of a breakdown.
 type Counted struct {

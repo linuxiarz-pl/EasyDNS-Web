@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0: DNSSEC, keys and update rules
+
+The new parts need EasyDNS 0.1.15; with older servers the pages say so and everything else works as before.
+
+- DNSSEC tab: sign a zone, change the algorithm, the denial of existence and the lifetime of keys, confirm a DS record, stop signing. The DS record is shown in the pieces a registrar's form asks for.
+- Keys: TSIG keys with their uses; make, new secret, delete. A secret is shown once and never stored by the panel.
+- Updates tab: which key may change which records of a zone by dynamic update.
+- DNSSEC exceptions: domains whose signatures the resolver does not check, with an end and a reason.
+- The API page checks the 13 new operations.
+
 ## 0.5.0: ANAME records and transfers over TLS
 
 The new parts need EasyDNS 0.1.14; with older servers they are not shown and everything else works as before.

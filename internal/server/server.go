@@ -19,7 +19,7 @@ import (
 	"path/filepath"
 )
 
-var Version = "0.5.0"
+var Version = "0.6.0"
 
 func New(cfg config.Config) (*Server, error) {
 	a, err := newAuth(cfg)
@@ -251,6 +251,20 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 		s.activityAllow(w, r)
 	case r.URL.Path == "/policies/pause" && r.Method == "POST":
 		s.pauseBlocking(w, r)
+	case r.URL.Path == "/keys" && r.Method == "GET":
+		s.keysPage(w, r, PageData{})
+	case r.URL.Path == "/keys" && r.Method == "POST":
+		s.keyCreate(w, r)
+	case r.URL.Path == "/keys/rotate" && (r.Method == "GET" || r.Method == "POST"):
+		s.keyAction(w, r, "rotate")
+	case r.URL.Path == "/keys/delete" && (r.Method == "GET" || r.Method == "POST"):
+		s.keyAction(w, r, "delete")
+	case r.URL.Path == "/dnssec-exceptions" && r.Method == "GET":
+		s.exceptionsPage(w, r, PageData{})
+	case r.URL.Path == "/dnssec-exceptions" && r.Method == "POST":
+		s.exceptionSave(w, r)
+	case r.URL.Path == "/dnssec-exceptions/remove" && r.Method == "POST":
+		s.exceptionRemove(w, r)
 	case r.URL.Path == "/records" && r.Method == "GET":
 		s.recordSearch(w, r)
 	case r.URL.Path == "/records/replace" && (r.Method == "GET" || r.Method == "POST"):
@@ -410,6 +424,26 @@ func notice(n string) (string, string) {
 		return "Blocking is paused.", "ok"
 	case "blocking-resumed":
 		return "Blocking is on again.", "ok"
+	case "dnssec-on":
+		return "The zone is signed. Now give the registrar the DS record below.", "ok"
+	case "dnssec-saved":
+		return "DNSSEC settings saved.", "ok"
+	case "dnssec-off":
+		return "The zone is not signed any more.", "ok"
+	case "ds-seen":
+		return "The parent zone has the new DS record. The old key goes by itself after a while.", "ok"
+	case "ds-believed":
+		return "Noted. The parent zone could not be asked, so your word counts.", "warn"
+	case "rule-key-added":
+		return "The rule is in force.", "ok"
+	case "rule-key-removed":
+		return "The rule is removed.", "ok"
+	case "key-deleted":
+		return "The key is deleted.", "ok"
+	case "exception-added":
+		return "The signatures of this domain are not checked now.", "ok"
+	case "exception-removed":
+		return "The domain is checked again.", "ok"
 	case "records-saved":
 		return "All changes saved.", "ok"
 	case "source-updated":

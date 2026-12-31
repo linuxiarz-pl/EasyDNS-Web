@@ -12,6 +12,10 @@ The Go panel accesses a selected EasyDNS instance via REST v1 using server-side 
 | Secondary zone create | POST `/zones` | `kind=secondary`, `primaries[]`, optional `allow_notify[]` and outgoing `transfer.tsig_key` |
 | Zone status and ownership | GET `/zones/{zone}` | `api_managed` and effective config; record serial ETag in header, separate `settings_etag` for zone settings; `aliases` (EasyDNS 0.1.14) for the state of ANAME records and to tell whether the server knows them |
 | Zone settings | PUT `/zones/{zone}/settings` | ACL, NOTIFY, primaries, views; Secondary transfer preference/fallback/timeout/limit/outgoing TSIG; Primary IXFR journal/inbound transfer TSIG/authenticated DDNS; `transfer.tls` and `transfer_require_tls` from EasyDNS 0.1.14; optional `If-Match` settings ETag (412 on conflict). API-owned only |
+| DNSSEC of a zone | GET/PUT/DELETE `/zones/{zone}/dnssec`, POST `…/dnssec/ds-seen` | `algorithm`, `denial`, `split_keys` (only when signing starts), `zsk_lifetime_days`, `ksk_lifetime_days`, `parental_agents`; `?ds_removed=true` after an explicit tick; 0.1.15 |
+| Update rules of a zone | GET/PUT `/zones/{zone}/update-rules` | `rules[]` in BIND `update-policy` syntax; the panel sends back only rules with `source: api`; 0.1.15 |
+| TSIG keys | GET/POST `/keys`, POST `/keys/{name}/rotate`, DELETE `/keys/{name}` | `secret` only in the answer of POST, rendered once with `Cache-Control: no-store`; 0.1.15 |
+| DNSSEC exceptions | GET `/dnssec/negative-trust-anchors`, PUT/DELETE `…/{domain}` | `minutes` (0 = no end), `reason`; 0.1.15 |
 | Export current loaded zone / prefill replacement | GET `/zones/{zone}/file` | Normalized editable source for Primaries; unsigned for DNSSEC-signed Primaries; serial ETag. Not original file. |
 | Replace complete Primary zone | PUT `/zones/{zone}` | Save all edited records **and SOA** to disk, serial `If-Match` checked at commit, explicit `REPLACE` confirmation; unchanged response handled without a false success, 412/422 retain form edits. Requires the corrected Rust EasyDNS 0.1.7 build. |
 | Delete API-created zone | DELETE `/zones/{zone}` | Only overlay-owned resource |
@@ -55,7 +59,7 @@ The Go panel accesses a selected EasyDNS instance via REST v1 using server-side 
 - The zone settings form sends `If-Match: <settings_etag>` to detect concurrent changes; DNS record updates continue to use their separate SOA serial ETag.
 - The OpenAPI compatibility matrix checks advertised methods; EasyDNS 0.1.9 currently omits logging routes from its OpenAPI inventory, so the panel performs a separate read-only `GET /logging` runtime probe for both streams. This does not verify mutation privileges or admin-only tail access. Configuration preflight does not replace runtime reload and live DNS tests.
 - Secondary creation does not grant transfer permissions on the remote Primary. Configure that installation separately.
-- TSIG key names can be referenced, but secret creation/rotation is intentionally external. DNSSEC key generation, OS process lifecycle, long-term query-history database/search, orchestration/cluster state and restart-required listener changes are not covered by this CRUD surface.
+- Files with private DNSSEC keys, OS process lifecycle, long-term query-history database/search, orchestration/cluster state and restart-required listener changes are not covered by this CRUD surface.
 - `GET /zones/{zone}/file` returns an editable normalized snapshot, not original comments, include directives or raw filesystem data. DNSSEC-signed primaries export unsigned source (not published signatures). After editing, `PUT /zones/{zone}` persists SOA parameters and non-SOA records, automatically increments an unchanged serial or accepts an explicitly newer serial, then re-signs if applicable.
 
 The superseded negative endpoint list is replaced by [API-GAPS.md](API-GAPS.md), and native endpoint semantics are documented in the Rust repository under `docs/api.md`.
