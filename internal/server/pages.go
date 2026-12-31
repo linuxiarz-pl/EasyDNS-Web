@@ -176,7 +176,7 @@ func (s *Server) zoneRouter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	zone, e := url.PathUnescape(p[0])
-	if e != nil || strings.ContainsAny(zone, "/\\\x00") || len(zone) > 255 {
+	if e != nil || strings.ContainsAny(zone, "/\\\x00") || len(zone) > 255 || strings.Trim(zone, ". ") == "" {
 		http.Error(w, "Invalid zone name", 400)
 		return
 	}

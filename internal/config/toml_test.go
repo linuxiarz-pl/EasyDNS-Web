@@ -150,3 +150,15 @@ func TestConfigExplicitMissingFileReturnsError(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTrustedProxies(t *testing.T) {
+	got, err := parseProxies("127.0.0.1, 10.1.2.3/8,::1")
+	if err != nil || len(got) != 3 || got[0].String() != "127.0.0.1/32" || got[1].String() != "10.0.0.0/8" {
+		t.Fatalf("%v %v", got, err)
+	}
+	for _, bad := range []string{"proxy.local", "0.0.0.0/0", "::/0", "10.0.0.1/99"} {
+		if _, err := parseProxies(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}

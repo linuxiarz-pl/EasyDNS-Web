@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.7: security audit fixes
+
+- Build with Go 1.27 and Alpine 3.25; CI runs `govulncheck` and pins actions to commits.
+- New `trusted_proxies` setting. The sign-in limit counts real clients behind a proxy, and the cookie becomes Secure (with HSTS) when the proxy reports HTTPS.
+- Signing out ends the session on the server. **Sign out everywhere** is on the Configuration page. **Everybody has to sign in again after this update.**
+- Body size limits apply before a form is parsed. Sign-in attempts are counted before the password check, and the sign-in page no longer shows the configured username.
+- Blocklist pages no longer show the query, login or fragment of a source URL.
+- Zone names made only of dots are rejected, and the API client refuses `.` and `..` path segments.
+- The systemd unit restricts system calls, namespaces, writable-executable memory, clock, hostname and kernel log access.
+- Saving or deleting a blocklist source and saving query log settings now confirm the result.
+- The Policies page no longer stops halfway when the server returns no client policies.
+
 ## 0.1.6 — EasyDNS 0.1.9 query-logging API alignment
 
 - Replace removed `/logging/query` and `PUT /logging` endpoints with the independent `/logging/resolver-query` and `/logging/zone-query` GET/PUT endpoints. Actions now target `/enable`, `/disable` and `/reopen` for the selected stream.

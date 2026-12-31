@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 # Separate image for the Go administration panel; does NOT package EasyDNS Rust.
-FROM golang:1.23-alpine AS build
+FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod ./
 COPY cmd ./cmd
 COPY internal ./internal
 ARG BUILD_ID=""
-ARG VERSION="0.1.6"
+ARG VERSION="0.1.7"
 ENV CGO_ENABLED=0 GOOS=linux GOPROXY=off GOTOOLCHAIN=local
 RUN set -eu; \
     if [ -z "$BUILD_ID" ]; then BUILD_ID="$(date -u +%Y%m%dT%H%M%S)-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"; fi; \
@@ -14,7 +14,7 @@ RUN set -eu; \
       -ldflags="-s -w -X main.version=$VERSION -X git.linuxiarz.pl/gru/EasyDNS-Web/internal/server.BuildID=$BUILD_ID" \
       -o /easydns-ui ./cmd/easydns-ui
 
-FROM alpine:3.21
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates && \
     addgroup -S -g 10001 easydns-ui && \
     adduser -S -D -H -u 10001 -G easydns-ui easydns-ui && \

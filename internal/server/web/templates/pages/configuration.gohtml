@@ -1,4 +1,8 @@
 {{define "content"}}
+<section class="panel panel-preferences" id="panel-access">
+ <div class="panel-head"><div><h2>Panel access</h2><p>{{if eq .SessionCount 1}}Only this session is signed in.{{else}}{{.SessionCount}} sessions are signed in, this one included.{{end}}</p></div><form method="post" action="/logout-all"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button type="submit" class="btn-ui">Sign out everywhere</button></form></div>
+ <div class="panel-body">{{if .SecureCookie}}<p>The session cookie is sent only over HTTPS.</p>{{else}}<div class="notice-inline">The session cookie can travel without encryption. That is fine on this computer or through an SSH tunnel. Behind an HTTPS proxy, add the proxy address to <span class="mono">trusted_proxies</span>.</div>{{end}}{{if .UnknownProxy}}<div class="notice-inline mt-3">This request came through a proxy that is not in <span class="mono">trusted_proxies</span>. All visitors share one sign-in limit until you add it, so eight wrong passwords lock everybody out for 15 minutes.</div>{{end}}</div>
+</section>
 {{if .CanEditMultiServer}}
 <section class="panel panel-preferences" id="multi-server-preference">
  <div class="panel-head"><div><h2>Panel settings · Multi-server management</h2><p>Optional management of multiple independent EasyDNS installations.</p></div><span class="tag {{if .MultiServer}}green{{else}}muted-tag{{end}}">{{if .MultiServer}}ENABLED{{else}}DISABLED BY DEFAULT{{end}}</span></div>

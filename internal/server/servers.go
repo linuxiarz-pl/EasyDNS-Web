@@ -36,7 +36,7 @@ func (s *Server) multiServerPreference(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/servers?notice=servers-enabled")
 		return
 	}
-	clearNodeCookie(w, s.cfg.CookieSecure)
+	clearNodeCookie(w, s.auth.secureCookies(r))
 	redirect(w, r, "/configuration?notice=servers-disabled")
 }
 func (s *Server) serversOverview(w http.ResponseWriter, r *http.Request) {
@@ -78,7 +78,7 @@ func (s *Server) serverSelect(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unknown server", http.StatusBadRequest)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: activeNodeCookie, Value: id, Path: "/", HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteStrictMode, MaxAge: 12 * 60 * 60})
+	http.SetCookie(w, &http.Cookie{Name: activeNodeCookie, Value: id, Path: "/", HttpOnly: true, Secure: s.auth.secureCookies(r), SameSite: http.SameSiteStrictMode, MaxAge: 12 * 60 * 60})
 	next := nodeSwitchDestination(r.PostForm.Get("next"))
 	redirect(w, r, next)
 }
@@ -171,7 +171,7 @@ func (s *Server) serverAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if s.selectedNode.ID == id {
-			clearNodeCookie(w, s.cfg.CookieSecure)
+			clearNodeCookie(w, s.auth.secureCookies(r))
 		}
 		redirect(w, r, "/servers?notice=server-removed")
 	case action == "role" && r.Method == "POST":

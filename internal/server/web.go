@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -105,6 +107,8 @@ type PageView struct {
 	Nodes                                                                       []multiserver.Node
 	SelectedNode                                                                multiserver.Node
 	CurrentPath                                                                 string
+	SecureCookie, UnknownProxy                                                  bool
+	SessionCount                                                                int
 }
 
 type Server struct {
@@ -226,9 +230,12 @@ func funcs() template.FuncMap {
 				return fmt.Sprint(t)
 			}
 		},
-		"asjson": func(v any) string { b, _ := json.MarshalIndent(v, "", "  "); return string(b) },
-		"lower":  strings.ToLower,
-		"eqkind": strings.EqualFold,
+		"safeurl": safeURL,
+		"redact":  redactURLs,
+		"list":    func(v any) []any { x, _ := v.([]any); return x },
+		"asjson":  func(v any) string { b, _ := json.MarshalIndent(v, "", "  "); return string(b) },
+		"lower":   strings.ToLower,
+		"eqkind":  strings.EqualFold,
 		"selectval": func(m map[string]string, k string) string {
 			if m == nil {
 				return ""
@@ -251,6 +258,31 @@ func funcs() template.FuncMap {
 		"notempty": func(v string) bool { return strings.TrimSpace(v) != "" },
 	}
 }
+
+// A feed URL can carry a token in its query, login or fragment. Show where the
+// list comes from without those parts.
+func safeURL(v any) string {
+	raw, ok := v.(string)
+	if !ok || raw == "" {
+		return "none"
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "hidden, not a readable URL"
+	}
+	shown := u.Scheme + "://" + u.Host + u.EscapedPath()
+	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		shown += " (rest hidden)"
+	}
+	return shown
+}
+
+var urlInText = regexp.MustCompile(`https?://[^\s"'<>]+`)
+
+func redactURLs(v any) string {
+	return urlInText.ReplaceAllStringFunc(fmt.Sprint(v), func(u string) string { return safeURL(u) })
+}
+
 func loadTemplates() (map[string]*template.Template, error) {
 	names, err := fs.Glob(assets, "web/templates/pages/*.gohtml")
 	if err != nil {

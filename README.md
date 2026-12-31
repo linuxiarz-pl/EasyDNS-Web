@@ -1,6 +1,6 @@
 # EasyDNS Web
 
-## EasyDNS Web 0.1.6 — resolver and authoritative query logs
+## EasyDNS Web 0.1.7: security audit fixes
 
 This version implements the **EasyDNS 0.1.9** query-logging contract. The **Query log** page now exposes two independent streams, **Resolver queries** (`resolver-query`) and **Authoritative zones** (`zone-query`), including UDP fast-path and authoritative packet-cache events. Each stream has its own enabled/active state, categories, sampling, output path/format, client anonymization, counters, enable/disable/reopen controls and read-only tail with filters and rotation-aware pagination. The old `/api/v1/logging/query` and `PUT /api/v1/logging` calls are no longer used. Query-log contents require an **admin** API token or the local Unix control socket; read-only tokens may inspect statuses only.
 
@@ -42,7 +42,7 @@ The panel captures EasyDNS audit and transfer events every two minutes while run
 
 ## Technology and visual style
 
-Go 1.23+, `net/http`, `html/template`, `go:embed`, embedded Bootstrap 5.3.6 CSS, a small custom OLED stylesheet, vanilla JavaScript/Canvas charts and local SVG icons. No CDN, frontend build step or external Go modules are required. HTMX and Chart.js were optional preferences; this implementation uses native HTML forms and an embedded Canvas renderer instead.
+Go 1.27+, `net/http`, `html/template`, `go:embed`, embedded Bootstrap 5.3.6 CSS, a small custom OLED stylesheet, vanilla JavaScript/Canvas charts and local SVG icons. No CDN, frontend build step or external Go modules are required. HTMX and Chart.js were optional preferences; this implementation uses native HTML forms and an embedded Canvas renderer instead.
 
 Almost-black backgrounds, fine hairline borders, dense tables, restrained cyan/amber chart lines and flat compact controls. No gradients, oversized decorative cards, invented logo monograms or misleading “API v1” indicators.
 
@@ -59,8 +59,8 @@ With optional multi-server enabled, the server overview links directly to the **
 EasyDNS itself must already be installed and running. Install the matching EasyDNS Web package:
 
 ```bash
-sudo apt install ./easydns-ui_0.1.6-1_amd64.deb
-# On ARM64, use easydns-ui_0.1.6-1_arm64.deb instead.
+sudo apt install ./easydns-ui_0.1.7-1_amd64.deb
+# On ARM64, use easydns-ui_0.1.7-1_arm64.deb instead.
 sudo systemctl status easydns-ui
 sudo cat /etc/easydns-ui/panel.password
 ```
@@ -72,7 +72,7 @@ ssh -L 8088:127.0.0.1:8088 user@dns-server
 # Then browse to http://127.0.0.1:8088 locally.
 ```
 
-The default listener binds to loopback. Do not expose the HTTP panel publicly; use a TLS reverse proxy or an SSH/VPN tunnel. For browser access via HTTPS, set `cookie_secure = true` under `[panel]` in `/etc/easydns-ui/config.toml` and restart the service.
+The default listener binds to loopback. Do not expose the HTTP panel publicly; use a TLS reverse proxy or an SSH/VPN tunnel. For browser access via HTTPS, set `trusted_proxies` to the address of your proxy under `[panel]` in `/etc/easydns-ui/config.toml` and restart the service.
 
 The panel's login password is **not** the EasyDNS API token. On the local machine, EasyDNS automatically generates `/etc/easydns/data/control.token` when its TCP REST interface is enabled. The Go backend reads that file directly and sends `Authorization: Bearer` only when talking to the EasyDNS API. No API token appears in HTML/JavaScript. Alternatively, the Go panel can communicate through the local Unix control socket (file permissions still apply).
 
@@ -140,11 +140,11 @@ Only Docker is required on the build host (no local Go or `dpkg-deb`):
 ```bash
 ./scripts/build_deb.sh                         # amd64 + arm64
 ./scripts/build_deb.sh --arch amd64
-./scripts/build_deb.sh --arch arm64 --version 0.1.6-1
+./scripts/build_deb.sh --arch arm64 --version 0.1.7-1
 make docker-deb ARCH=all
 ```
 
-The default build image is `golang:1.23-bookworm`, including Debian tools. The Docker build container runs with networking disabled (`--network none`), uses the existing `scripts/build-deb.sh` package definition, and compiles both Linux architectures with `CGO_ENABLED=0`. Packages are placed in `dist/`.
+The default build image is `golang:1.27-bookworm`, including Debian tools. The Docker build container runs with networking disabled (`--network none`), uses the existing `scripts/build-deb.sh` package definition, and compiles both Linux architectures with `CGO_ENABLED=0`. Packages are placed in `dist/`.
 
 ## Project structure
 

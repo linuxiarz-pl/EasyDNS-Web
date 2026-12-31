@@ -3,8 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"html/template"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -19,7 +19,7 @@ import (
 	"path/filepath"
 )
 
-var Version = "0.1.6"
+var Version = "0.1.7"
 
 func New(cfg config.Config) (*Server, error) {
 	a, err := newAuth(cfg)
@@ -102,7 +102,7 @@ func (s *Server) Handler() http.Handler {
 		_, _ = w.Write([]byte("easydns-ui: ok\n"))
 	})
 	mux.HandleFunc("/", s.authorized)
-	return secureHeaders(mux)
+	return s.auth.headers(mux)
 }
 func (s *Server) authorized(w http.ResponseWriter, r *http.Request) {
 	sess, ok := s.auth.parseSession(r)
@@ -111,6 +111,19 @@ func (s *Server) authorized(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == "POST" {
+		// Apply the limit of this form before anything reads the body.
+		r.Body = http.MaxBytesReader(w, r.Body, formLimit(r.URL.Path))
+		if err := r.ParseForm(); err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				http.Error(w, fmt.Sprintf("The form is larger than the %d KiB allowed here. Nothing was saved.", tooLarge.Limit>>10), http.StatusRequestEntityTooLarge)
+				return
+			}
+			http.Error(w, "Invalid form", http.StatusBadRequest)
+			return
+		}
+	}
 	if r.Method == "POST" && !s.auth.checkCSRF(r, sess) {
 		http.Error(w, "Invalid CSRF token or Origin", http.StatusForbidden)
 		return
@@ -132,8 +145,8 @@ func (s *Server) authorized(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			// A deleted/invalid selection must never silently redirect DNS writes
 			// to the local server. This also makes a stale browser cookie visible.
-			clearNodeCookie(w, s.cfg.CookieSecure)
-			if r.Method == http.MethodPost && r.URL.Path != "/servers/select" && r.URL.Path != "/logout" && r.URL.Path != "/configuration/multi-server" {
+			clearNodeCookie(w, s.auth.secureCookies(r))
+			if r.Method == http.MethodPost && r.URL.Path != "/servers/select" && r.URL.Path != "/logout" && r.URL.Path != "/logout-all" && r.URL.Path != "/configuration/multi-server" {
 				http.Error(w, "Selected server no longer exists. No DNS operation was performed. Choose a server on the Servers page.", http.StatusConflict)
 				return
 			}
@@ -150,9 +163,13 @@ func (s *Server) authorized(w http.ResponseWriter, r *http.Request) {
 func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/logout" && r.Method == "POST":
-		s.auth.setCookie(w, "", -1)
-		clearNodeCookie(w, s.cfg.CookieSecure)
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		if sess, ok := s.auth.parseSession(r); ok {
+			s.endSession(w, r, s.auth.sessions.revoke(sess))
+			return
+		}
+		s.endSession(w, r, nil)
+	case r.URL.Path == "/logout-all" && r.Method == "POST":
+		s.endSession(w, r, s.auth.sessions.revokeAll())
 	case r.URL.Path == "/servers" && r.Method == "GET":
 		if !s.nodes.Enabled() {
 			redirect(w, r, "/configuration?notice=server-inventory-disabled#multi-server-preference")
@@ -297,7 +314,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, page, title, sub
 		alert = d.Error
 		kind = "danger"
 	}
-	v := PageView{Page: page, Title: title, Subtitle: subtitle, Active: active, Breadcrumb: breadcrumb, User: s.cfg.Username, CSRF: csrf(r), Message: alert, MessageType: kind, Data: d, BuildVersion: Version, MultiServer: s.nodes.Enabled(), CanEditMultiServer: !s.cfg.MultiServerExplicit, LocalRoleConfigured: s.cfg.LocalRoleExplicit, SelectedNode: s.selectedNode, CurrentPath: r.URL.RequestURI()}
+	v := PageView{Page: page, Title: title, Subtitle: subtitle, Active: active, Breadcrumb: breadcrumb, User: s.cfg.Username, CSRF: csrf(r), Message: alert, MessageType: kind, Data: d, BuildVersion: Version, MultiServer: s.nodes.Enabled(), CanEditMultiServer: !s.cfg.MultiServerExplicit, LocalRoleConfigured: s.cfg.LocalRoleExplicit, SelectedNode: s.selectedNode, CurrentPath: r.URL.RequestURI(), SecureCookie: s.auth.secureCookies(r), UnknownProxy: s.auth.unknownProxy(r), SessionCount: s.auth.sessions.count()}
 	if s.nodes.Enabled() {
 		v.Nodes = s.nodes.All()
 	}
@@ -372,6 +389,12 @@ func notice(n string) (string, string) {
 		return "Multi-server management is disabled. Saved remote connections are retained but inactive.", "ok"
 	case "server-inventory-disabled":
 		return "Server inventory requires Multi-server management. Enable it in panel settings or in your deployment configuration.", "warn"
+	case "source-updated":
+		return "Blocklist source saved.", "ok"
+	case "source-deleted":
+		return "Blocklist source deleted.", "ok"
+	case "query-log-updated":
+		return "Query log settings saved.", "ok"
 	case "session-ended":
 		return "Signed out.", "ok"
 	default:
@@ -413,7 +436,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = s.templates["login"].ExecuteTemplate(w, "login", map[string]any{"Error": "", "Username": s.cfg.Username})
+	_ = s.templates["login"].ExecuteTemplate(w, "login", map[string]any{"Error": ""})
 }
 func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	if !sameOrigin(r) {
@@ -425,23 +448,51 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid form", http.StatusBadRequest)
 		return
 	}
-	ip := remoteIP(r)
+	client := s.auth.clientKey(r)
 	pass := r.Form.Get("password")
 	u := r.Form.Get("username")
-	if !s.auth.allowedLogin(ip) {
+	if !s.auth.reserveLogin(client) {
 		w.WriteHeader(http.StatusTooManyRequests)
-		_ = s.templates["login"].ExecuteTemplate(w, "login", map[string]any{"Error": "Too many attempts. Try again later.", "Username": s.cfg.Username})
+		_ = s.templates["login"].ExecuteTemplate(w, "login", map[string]any{"Error": "Too many attempts. Try again later."})
 		return
 	}
 	if !s.auth.verify(u, pass) {
-		s.auth.failLogin(ip)
 		w.WriteHeader(http.StatusUnauthorized)
-		_ = s.templates["login"].ExecuteTemplate(w, "login", map[string]any{"Error": "Invalid credentials.", "Username": s.cfg.Username})
+		_ = s.templates["login"].ExecuteTemplate(w, "login", map[string]any{"Error": "Invalid credentials."})
 		return
 	}
-	s.auth.clearFailure(ip)
-	s.auth.setCookie(w, s.auth.makeSession(), int(sessionTTL.Seconds()))
+	s.auth.clearFailure(client)
+	s.auth.setCookie(w, r, s.auth.makeSession(), int(sessionTTL.Seconds()))
 	redirect(w, r, "/")
+}
+
+// formLimit is the largest request body accepted for a route.
+func formLimit(path string) int64 {
+	switch {
+	case strings.HasPrefix(path, "/zones/") && strings.HasSuffix(path, "/replace"):
+		return 24 << 20 // an 8 MiB zone file, URL-encoded
+	case path == "/zones":
+		return 2 << 20
+	case path == "/policies":
+		return 1 << 20 // allowlist
+	case strings.HasPrefix(path, "/zones/") && strings.Contains(path, "/records"):
+		return 16 << 10
+	default:
+		return 64 << 10
+	}
+}
+
+// endSession finishes the browser side after the session was revoked. If the
+// change could not be written, say so: a restart would bring the session back.
+func (s *Server) endSession(w http.ResponseWriter, r *http.Request, err error) {
+	s.auth.setCookie(w, r, "", -1)
+	clearNodeCookie(w, s.auth.secureCookies(r))
+	if err != nil {
+		slog.Error("cannot store ended session", "error", err)
+		http.Error(w, "Signed out now, but the change could not be written to disk. Restarting the panel could restore the session. Check the panel state directory.", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 func getInt(v string, def, min, max int) int {
 	n, err := strconv.Atoi(v)
@@ -478,5 +529,3 @@ func callError(err error) string {
 	return err.Error()
 }
 func stringTrim(v string) string { return strings.TrimSpace(v) }
-
-var _ = template.HTML("")

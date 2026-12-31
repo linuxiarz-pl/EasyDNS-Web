@@ -26,7 +26,7 @@ func (s *Server) metricsMode(w http.ResponseWriter, r *http.Request) string {
 		if validMetricsMode(v) {
 			http.SetCookie(w, &http.Cookie{
 				Name: metricsModeCookie, Value: v, Path: "/metrics", HttpOnly: true,
-				Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode,
+				Secure: s.auth.secureCookies(r), SameSite: http.SameSiteLaxMode,
 				MaxAge: 365 * 24 * 60 * 60,
 			})
 			return v

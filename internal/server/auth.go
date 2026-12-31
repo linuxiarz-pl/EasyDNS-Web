@@ -8,8 +8,9 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
-	"net"
+	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -22,6 +23,11 @@ import (
 
 const sessionCookie = "easydns_ui_session"
 const sessionTTL = 12 * time.Hour
+const (
+	loginAttempts   = 8
+	loginWindow     = 15 * time.Minute
+	maxLoginClients = 10000
+)
 
 type auth struct {
 	key      []byte
@@ -30,6 +36,8 @@ type auth struct {
 	secure   bool
 	mu       sync.Mutex
 	fail     map[string][]time.Time
+	proxies  []netip.Prefix
+	sessions *sessionStore
 }
 
 func newAuth(cfg config.Config) (*auth, error) {
@@ -60,11 +68,15 @@ func newAuth(cfg config.Config) (*auth, error) {
 	if len(k) < 32 {
 		return nil, errors.New("session key must contain at least 32 bytes")
 	}
+	sessions, err := openSessions(cfg.NodesDir)
+	if err != nil {
+		return nil, err
+	}
 	// Derive the signing key from the persisted session secret and current
 	// login credentials. Password/username changes invalidate old sessions.
 	mac := hmac.New(sha256.New, k)
 	mac.Write([]byte("easydns-ui-session-v1:" + cfg.Username + ":" + secret))
-	return &auth{key: mac.Sum(nil), password: []byte(secret), username: cfg.Username, secure: cfg.CookieSecure, fail: make(map[string][]time.Time)}, nil
+	return &auth{key: mac.Sum(nil), password: []byte(secret), username: cfg.Username, secure: cfg.CookieSecure, fail: make(map[string][]time.Time), proxies: cfg.TrustedProxies, sessions: sessions}, nil
 }
 
 // Creates the session secret only when explicitly enabled (Docker mode).
@@ -106,6 +118,10 @@ func (a *auth) makeSession() string {
 	r := make([]byte, 24)
 	_, _ = rand.Read(r)
 	v := base64.RawURLEncoding.EncodeToString(r) + "." + time.Now().UTC().Format("20060102150405")
+	if err := a.sessions.add(v); err != nil {
+		// The session works until the next restart; it is not lost silently.
+		slog.Error("cannot store panel session", "error", err)
+	}
 	return v + "." + a.sign(v)
 }
 func (a *auth) parseSession(r *http.Request) (string, bool) {
@@ -126,6 +142,9 @@ func (a *auth) parseSession(r *http.Request) (string, bool) {
 		return "", false
 	}
 	if time.Since(t) > sessionTTL || time.Until(t) > time.Minute {
+		return "", false
+	}
+	if !a.sessions.valid(v) {
 		return "", false
 	}
 	return v, true
@@ -152,34 +171,42 @@ func sameOrigin(r *http.Request) bool {
 	}
 	return strings.EqualFold(u.Host, r.Host) && (u.Scheme == "https" || u.Scheme == "http")
 }
-func (a *auth) setCookie(w http.ResponseWriter, value string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: value, Path: "/", HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteStrictMode, MaxAge: maxAge})
+func (a *auth) setCookie(w http.ResponseWriter, r *http.Request, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: value, Path: "/", HttpOnly: true, Secure: a.secureCookies(r), SameSite: http.SameSiteStrictMode, MaxAge: maxAge})
 }
-func (a *auth) allowedLogin(ip string) bool {
+
+// reserveLogin counts the attempt before the password is checked, in one step,
+// so parallel requests cannot slip past the limit. A success clears it.
+func (a *auth) reserveLogin(client string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := time.Now()
-	v := a.fail[ip][:0]
-	for _, t := range a.fail[ip] {
-		if now.Sub(t) < 15*time.Minute {
-			v = append(v, t)
+	for k, v := range a.fail {
+		kept := v[:0]
+		for _, t := range v {
+			if now.Sub(t) < loginWindow {
+				kept = append(kept, t)
+			}
+		}
+		if len(kept) == 0 {
+			delete(a.fail, k)
+		} else {
+			a.fail[k] = kept
 		}
 	}
-	a.fail[ip] = v
-	return len(v) < 8
+	if len(a.fail[client]) >= loginAttempts {
+		return false
+	}
+	if _, known := a.fail[client]; !known && len(a.fail) >= maxLoginClients {
+		return false
+	}
+	a.fail[client] = append(a.fail[client], now)
+	return true
 }
-func (a *auth) failLogin(ip string) {
+func (a *auth) clearFailure(client string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.fail[ip] = append(a.fail[ip], time.Now())
-}
-func (a *auth) clearFailure(ip string) { a.mu.Lock(); defer a.mu.Unlock(); delete(a.fail, ip) }
-func remoteIP(r *http.Request) string {
-	h, _, e := net.SplitHostPort(r.RemoteAddr)
-	if e != nil {
-		return r.RemoteAddr
-	}
-	return h
+	delete(a.fail, client)
 }
 func (a *auth) verify(user, pass string) bool {
 	u := subtle.ConstantTimeCompare([]byte(user), []byte(a.username))
@@ -187,6 +214,14 @@ func (a *auth) verify(user, pass string) bool {
 	eh := sha256.Sum256(a.password)
 	p := subtle.ConstantTimeCompare(ph[:], eh[:])
 	return u == 1 && p == 1
+}
+func (a *auth) headers(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if a.isHTTPS(r) {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		secureHeaders(h).ServeHTTP(w, r)
+	})
 }
 func secureHeaders(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

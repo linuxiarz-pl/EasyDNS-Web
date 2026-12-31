@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
@@ -32,6 +33,7 @@ type Config struct {
 	SessionKeyFile      string
 	SessionAuto         bool
 	CookieSecure        bool
+	TrustedProxies      []netip.Prefix
 	Username            string
 	MultiServer         bool
 	MultiServerExplicit bool
@@ -61,6 +63,31 @@ func parseBool(key string, fallback bool) (bool, error) {
 		return false, fmt.Errorf("invalid %s: must be true or false", key)
 	}
 	return value, nil
+}
+
+// parseProxies reads a comma-separated list of addresses and CIDR networks.
+func parseProxies(list string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, item := range strings.Split(list, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		p, err := netip.ParsePrefix(item)
+		if err != nil {
+			ip, ipErr := netip.ParseAddr(item)
+			if ipErr != nil || ip.Zone() != "" {
+				return nil, fmt.Errorf("%q is not an IP address or CIDR network", item)
+			}
+			ip = ip.Unmap()
+			p = netip.PrefixFrom(ip, ip.BitLen())
+		}
+		if p.Bits() == 0 {
+			return nil, fmt.Errorf("%q would trust every address", item)
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
 }
 
 // Load applies defaults, then the optional TOML file, then explicit environment
@@ -130,6 +157,11 @@ func Load() (Config, error) {
 	var err error
 	if c.CookieSecure, err = parseBool("EASYDNS_UI_COOKIE_SECURE", c.CookieSecure); err != nil {
 		return c, err
+	}
+	if v := strings.TrimSpace(os.Getenv("EASYDNS_UI_TRUSTED_PROXIES")); v != "" {
+		if c.TrustedProxies, err = parseProxies(v); err != nil {
+			return c, fmt.Errorf("invalid EASYDNS_UI_TRUSTED_PROXIES: %w", err)
+		}
 	}
 	if c.SessionAuto, err = parseBool("EASYDNS_UI_SESSION_AUTO", c.SessionAuto); err != nil {
 		return c, err

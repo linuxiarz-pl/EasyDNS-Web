@@ -219,6 +219,15 @@ func assignTOML(c *Config, section string, index int, key, value, kind string) e
 				return err
 			}
 			c.CookieSecure = value == "true"
+		case "trusted_proxies":
+			if err := require("string"); err != nil {
+				return err
+			}
+			list, err := parseProxies(value)
+			if err != nil {
+				return err
+			}
+			c.TrustedProxies = list
 		case "session_auto":
 			if err := require("bool"); err != nil {
 				return err

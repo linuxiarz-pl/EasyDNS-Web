@@ -10,6 +10,8 @@ EASYDNS_UI_SESSION_KEY_FILE=/etc/easydns-ui/session.key
 EASYDNS_UI_USERNAME=admin
 # Set to true only if users access the browser over HTTPS (e.g. behind a TLS proxy).
 EASYDNS_UI_COOKIE_SECURE=false
+# Reverse proxy address(es), comma separated, e.g. 127.0.0.1
+# EASYDNS_UI_TRUSTED_PROXIES=
 
 # Optional multi-server management (disabled by default).
 # Optional bootstrap default: use Configuration > Panel settings to change it in the UI.

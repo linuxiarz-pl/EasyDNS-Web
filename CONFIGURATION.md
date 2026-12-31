@@ -1,4 +1,4 @@
-# EasyDNS Web configuration (0.1.6)
+# EasyDNS Web configuration (0.1.7)
 
 The panel supports two deployment styles and uses the **same settings** in both:
 
@@ -27,6 +27,7 @@ password = "choose-a-long-unique-panel-password"
 # password_file = "/etc/easydns-ui/panel.password"
 session_key_file = "/etc/easydns-ui/session.key"
 cookie_secure = false
+trusted_proxies = "127.0.0.1"  # the reverse proxy; leave out when there is none
 nodes_dir = "/var/lib/easydns-ui"
 retention_days = 30  # persistent charts, transfer events and admin audit (1..365)
 
@@ -114,7 +115,8 @@ Token/password variables are read from the container environment, **not stored a
 | `panel.password_file` | `EASYDNS_UI_PASSWORD_FILE` | Alternative password file |
 | `panel.session_key_file` | `EASYDNS_UI_SESSION_KEY_FILE` | Persisted signing secret |
 | `panel.session_auto` | `EASYDNS_UI_SESSION_AUTO` | Create the signing secret when absent (Docker) |
-| `panel.cookie_secure` | `EASYDNS_UI_COOKIE_SECURE` | Secure cookie for HTTPS browsers |
+| `panel.cookie_secure` | `EASYDNS_UI_COOKIE_SECURE` | Always mark the session cookie Secure. With `trusted_proxies` set this happens on its own under HTTPS |
+| `panel.trusted_proxies` | `EASYDNS_UI_TRUSTED_PROXIES` | Reverse proxy addresses or CIDR networks, separated by commas. `X-Forwarded-For` and `X-Forwarded-Proto` are read only from them |
 | `panel.nodes_dir` | `EASYDNS_UI_NODES_DIR` | Writable persistent panel state directory (`history.edkv`) |
 | `panel.retention_days` | `EASYDNS_UI_RETENTION_DAYS` | Metric, AXFR/IXFR and admin-audit history lifetime; default 30, range 1–365 days |
 | `api.url` | `EASYDNS_API_URL` | Primary/local EasyDNS REST base URL |

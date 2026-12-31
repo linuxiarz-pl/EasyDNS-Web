@@ -65,6 +65,12 @@ func (c *Client) Do(ctx context.Context, method, path string, body any, etag str
 	if !strings.HasPrefix(path, "/api/v1/") && path != "/readyz" && path != "/healthz" {
 		return "", &Error{Message: "endpoint is not permitted"}
 	}
+	resource, _, _ := strings.Cut(path, "?")
+	for _, part := range strings.Split(resource, "/") {
+		if part == "." || part == ".." {
+			return "", &Error{Message: "endpoint is not permitted"}
+		}
+	}
 	var src io.Reader
 	if body != nil {
 		b, e := json.Marshal(body)
