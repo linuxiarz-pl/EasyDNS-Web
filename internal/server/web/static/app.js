@@ -154,7 +154,7 @@
       return s;
     };
     body.querySelectorAll('tr[data-id]').forEach(row => {
-      const d = row.dataset, s = {id: d.id, row, after: null, deleted: false, before: {name: d.name, ttl: d.ttl, type: d.type, data: row.querySelector('.rdata').textContent}};
+      const d = row.dataset, s = {id: d.id, row, after: null, deleted: false, before: {name: d.name, ttl: d.ttl, type: d.type, data: row.querySelector('.rdata [data-value]').textContent}};
       if (!row.querySelector('[data-edit]') || !types.includes(d.type)) return;
       rows.push(s);
       const plain = e => !(e.ctrlKey || e.metaKey || e.shiftKey);

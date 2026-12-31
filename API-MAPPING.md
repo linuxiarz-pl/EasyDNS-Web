@@ -10,8 +10,8 @@ The Go panel accesses a selected EasyDNS instance via REST v1 using server-side 
 | Zones list | GET `/zones?page=&per_page=&name=&kind=` | Filter and paginate primary/secondary zones |
 | Primary zone create / import | POST `/zones` | Create from `ns[]` or from complete `zone_file` |
 | Secondary zone create | POST `/zones` | `kind=secondary`, `primaries[]`, optional `allow_notify[]` and outgoing `transfer.tsig_key` |
-| Zone status and ownership | GET `/zones/{zone}` | `api_managed` and effective config; record serial ETag in header, separate `settings_etag` for zone settings |
-| Zone settings | PUT `/zones/{zone}/settings` | ACL, NOTIFY, primaries, views; Secondary transfer preference/fallback/timeout/limit/outgoing TSIG; Primary IXFR journal/inbound transfer TSIG/authenticated DDNS; optional `If-Match` settings ETag (412 on conflict). API-owned only |
+| Zone status and ownership | GET `/zones/{zone}` | `api_managed` and effective config; record serial ETag in header, separate `settings_etag` for zone settings; `aliases` (EasyDNS 0.1.14) for the state of ANAME records and to tell whether the server knows them |
+| Zone settings | PUT `/zones/{zone}/settings` | ACL, NOTIFY, primaries, views; Secondary transfer preference/fallback/timeout/limit/outgoing TSIG; Primary IXFR journal/inbound transfer TSIG/authenticated DDNS; `transfer.tls` and `transfer_require_tls` from EasyDNS 0.1.14; optional `If-Match` settings ETag (412 on conflict). API-owned only |
 | Export current loaded zone / prefill replacement | GET `/zones/{zone}/file` | Normalized editable source for Primaries; unsigned for DNSSEC-signed Primaries; serial ETag. Not original file. |
 | Replace complete Primary zone | PUT `/zones/{zone}` | Save all edited records **and SOA** to disk, serial `If-Match` checked at commit, explicit `REPLACE` confirmation; unchanged response handled without a false success, 412/422 retain form edits. Requires the corrected Rust EasyDNS 0.1.7 build. |
 | Delete API-created zone | DELETE `/zones/{zone}` | Only overlay-owned resource |

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -149,6 +150,8 @@ type Server struct {
 	retentionDays int
 }
 
+var recordTypes = []string{"A", "AAAA", "CNAME", "MX", "TXT", "NS", "PTR", "SRV", "CAA", "DS", "DNSKEY", "TLSA", "SSHFP", "NAPTR"}
+
 func funcs() template.FuncMap {
 	return template.FuncMap{
 		"asset": assetURL,
@@ -156,10 +159,19 @@ func funcs() template.FuncMap {
 			return map[string]string{"ID": id, "Title": title, "Description": description}
 		},
 		"filterRecordTypes": func() []string {
-			return []string{"A", "AAAA", "CNAME", "MX", "TXT", "NS", "SOA", "PTR", "SRV", "CAA", "DS", "DNSKEY", "RRSIG", "NSEC", "NSEC3", "NSEC3PARAM", "CDS", "CDNSKEY", "TLSA", "SSHFP", "NAPTR"}
+			return []string{"A", "AAAA", "CNAME", "ANAME", "MX", "TXT", "NS", "SOA", "PTR", "SRV", "CAA", "DS", "DNSKEY", "RRSIG", "NSEC", "NSEC3", "NSEC3PARAM", "CDS", "CDNSKEY", "TLSA", "SSHFP", "NAPTR"}
 		},
 		"recordTypes": func() []string {
-			return []string{"A", "AAAA", "CNAME", "MX", "TXT", "NS", "PTR", "SRV", "CAA", "DS", "DNSKEY", "TLSA", "SSHFP", "NAPTR"}
+			return recordTypes
+		},
+		// Types that can be added to a zone; servers before 0.1.14 store ANAME but do not
+		// answer with the addresses of its target.
+		"zoneRecordTypes": func(z easydns.Zone) []string {
+			if !z.Since0114() {
+				return recordTypes
+			}
+			i := slices.Index(recordTypes, "CNAME") + 1
+			return slices.Insert(slices.Clone(recordTypes), i, "ANAME")
 		},
 		"blockActions":        func() []string { return []string{"nxdomain", "refused", "null", "address", "nodata"} },
 		"listViewResolutions": func() []string { return []string{"inherit", "refuse", "recursive", "forward", "forwardthenrecursive"} },

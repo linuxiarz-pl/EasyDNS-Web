@@ -594,6 +594,14 @@ func (s *Server) zoneSettingsForm(w http.ResponseWriter, r *http.Request, zone s
 		if z.Config.Transfer.TSIGKey != nil {
 			d.Form["transfer_client_tsig_key"] = *z.Config.Transfer.TSIGKey
 		}
+		if t := z.Config.Transfer.TLS; t != nil {
+			d.Form["transfer_tls_name"] = t.Name
+			d.Form["transfer_tls_ca"] = t.CAFile
+			d.Form["transfer_tls_pins"] = strings.Join(t.PinSHA256, "\n")
+		}
+		if z.Config.TransferRequireTLS {
+			d.Form["transfer_require_tls"] = "on"
+		}
 		if z.Config.TransferTSIGKey != nil {
 			d.Form["transfer_tsig_key"] = *z.Config.TransferTSIGKey
 		}
@@ -610,7 +618,7 @@ func (s *Server) zoneSettingsSave(w http.ResponseWriter, r *http.Request, zone s
 		http.Error(w, "Invalid form", http.StatusBadRequest)
 		return
 	}
-	d := PageData{ZoneURL: "/zones/" + easydns.Escape(zone), Form: formValues(r, "transfer_acl", "notify", "primaries", "allow_notify", "views", "transfer_tsig_key", "notify_tsig_key", "transfer_prefer", "transfer_fallback_axfr", "transfer_timeout", "transfer_max_records", "transfer_client_tsig_key", "journal_size", "update_keys", "update_acl")}
+	d := PageData{ZoneURL: "/zones/" + easydns.Escape(zone), Form: formValues(r, "transfer_acl", "notify", "primaries", "allow_notify", "views", "transfer_tsig_key", "notify_tsig_key", "transfer_prefer", "transfer_fallback_axfr", "transfer_timeout", "transfer_max_records", "transfer_client_tsig_key", "transfer_tls_name", "transfer_tls_ca", "transfer_tls_pins", "transfer_require_tls", "journal_size", "update_keys", "update_acl")}
 	d.ETag = strings.TrimSpace(r.FormValue("settings_etag"))
 	z, _, e := s.readZone(r.Context(), zone)
 	if e != nil {
@@ -642,14 +650,29 @@ func (s *Server) zoneSettingsSave(w http.ResponseWriter, r *http.Request, zone s
 		} else if maxErr != nil || max < 1 || max > 10_000_000 {
 			d.Error = "Maximum transfer records must be between 1 and 10,000,000."
 		} else {
-			body["transfer"] = map[string]any{
+			transfer := map[string]any{
 				"prefer": prefer, "fallback_axfr": d.Form["transfer_fallback_axfr"] == "on",
 				"tsig_key": emptyToNil(d.Form["transfer_client_tsig_key"]),
 				"timeout":  timeout, "max_records": max,
 			}
+			if z.Since0114() { // older servers refuse the field
+				name := strings.TrimSpace(d.Form["transfer_tls_name"])
+				ca, pins := strings.TrimSpace(d.Form["transfer_tls_ca"]), splitLines(d.Form["transfer_tls_pins"])
+				if name != "" {
+					transfer["tls"] = easydns.TransferTLS{Name: name, CAFile: ca, PinSHA256: pins}
+				} else if ca != "" || len(pins) > 0 {
+					d.Error = "Transfers over TLS need the name in the certificate of the primary."
+				} else {
+					transfer["tls"] = nil
+				}
+			}
+			body["transfer"] = transfer
 		}
 	} else if z.IsPrimary() {
 		body["notify"] = splitLines(d.Form["notify"])
+		if z.Since0114() {
+			body["transfer_require_tls"] = d.Form["transfer_require_tls"] == "on"
+		}
 		body["transfer_tsig_key"] = strings.TrimSpace(d.Form["transfer_tsig_key"])
 		body["notify_tsig_key"] = strings.TrimSpace(d.Form["notify_tsig_key"])
 		journal, parseErr := strconv.ParseUint(strings.TrimSpace(d.Form["journal_size"]), 10, 64)

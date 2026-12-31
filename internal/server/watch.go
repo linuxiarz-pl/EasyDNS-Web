@@ -134,6 +134,9 @@ func problem(f easydns.Finding, zone string) Problem {
 	case "target-is-cname":
 		p.Text = d + " is a CNAME."
 		p.Hint = "MX, NS and SRV must point to a name with an address (RFC 2181). Some mail servers refuse it."
+	case "alias-unresolved":
+		p.Text = "The ANAME target " + d + " has no address, or could not be looked up."
+		p.Hint = "The last known addresses stay in use. The Records tab shows the reason."
 	case "ttl-zero":
 		p.Text = d + " has a TTL of 0, so nobody may cache it."
 	case "ttl-differs":

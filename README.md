@@ -1,14 +1,17 @@
 # EasyDNS Web
 
-## EasyDNS Web 0.4.0: less memory, watching and changing all zones
+## EasyDNS Web 0.5.0: ANAME records, transfers over TLS
 
-Made for **EasyDNS 0.1.12**, and works with older servers: pages that need a newer server say so.
+Made for **EasyDNS 0.1.14**, and works with older servers: pages that need a newer server say so.
 
 - **Right now**: the most asked names, clients, blocked and failing names of the last minutes, refreshed by itself.
 - **Check** tab of a zone: mistakes in its records, the serial on every name server, delegation and DS in the parent zone.
 - **Find records** in all zones, and **replace an address** in all zones after a preview.
 - **Pause blocking** for a while; it starts again by itself.
 - **History** tab: every saved version of a zone and a way back. Changes on the Records page are saved together.
+- **ANAME (ALIAS) records**: put `example.com` itself at a CDN or hosting provider by name. Choose the type `ANAME` when adding a record and give the target with a final dot. Under the record you see the addresses it has now, or why the last lookup failed; the last known addresses stay in use then. History marks versions that came only from new addresses, and Check warns about a target without one. Needs EasyDNS 0.1.14.
+- **Zone transfers over TLS**: in the settings of a zone made through the API. On a secondary enter the name in the certificate of the primary and, for a private or self-signed certificate, a CA file on the server or a pin; on a primary check "Give this zone away only over TLS or QUIC". Zones from configuration files are set there. Needs EasyDNS 0.1.14.
+- **Reasons**: DNS lookup shows why the server refused or failed (Extended DNS Error), and Metrics shows how many queries came with a valid DNS Cookie. Needs EasyDNS 0.1.14.
 - Runs in well under 100 MB with 30 days of samples. The history file is converted at the first start; copy it before the upgrade if you may want to go back to 0.3.0. See [CHANGELOG.md](CHANGELOG.md).
 
 This version implements the **EasyDNS 0.1.9** query-logging contract. The **Query log** page now exposes two independent streams, **Resolver queries** (`resolver-query`) and **Authoritative zones** (`zone-query`), including UDP fast-path and authoritative packet-cache events. Each stream has its own enabled/active state, categories, sampling, output path/format, client anonymization, counters, enable/disable/reopen controls and read-only tail with filters and rotation-aware pagination. The old `/api/v1/logging/query` and `PUT /api/v1/logging` calls are no longer used. Query-log contents require an **admin** API token or the local Unix control socket; read-only tokens may inspect statuses only.
@@ -68,8 +71,8 @@ With optional multi-server enabled, the server overview links directly to the **
 EasyDNS itself must already be installed and running. Install the matching EasyDNS Web package:
 
 ```bash
-sudo apt install ./easydns-ui_0.4.1-1_amd64.deb
-# On ARM64, use easydns-ui_0.4.1-1_arm64.deb instead.
+sudo apt install ./easydns-ui_0.5.0-1_amd64.deb
+# On ARM64, use easydns-ui_0.5.0-1_arm64.deb instead.
 sudo systemctl status easydns-ui
 sudo cat /etc/easydns-ui/panel.password
 ```

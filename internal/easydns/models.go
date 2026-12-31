@@ -74,12 +74,23 @@ type Stats struct {
 	TSIGFailures      uint64            `json:"tsig_failures"`
 	Malformed         uint64            `json:"malformed"`
 	TCPConnections    uint64            `json:"tcp_connections"`
-	QueriesInProgress uint64            `json:"queries_in_progress"`
-	MemoryBytes       uint64            `json:"memory_bytes"`
+	// Reported since EasyDNS 0.1.14.
+	Cookies           *CookieTotals `json:"cookies"`
+	QueriesInProgress uint64        `json:"queries_in_progress"`
+	MemoryBytes       uint64        `json:"memory_bytes"`
 }
 
 // Detailed tells whether the server reports the 0.1.11 statistics.
 func (s Stats) Detailed() bool { return s.Transports != nil }
+
+// CookieTotals counts queries with a DNS Cookie. Valid means the client showed a cookie
+// this server gave it, so its address is not forged.
+type CookieTotals struct {
+	Enabled    bool   `json:"enabled"`
+	Valid      uint64 `json:"valid"`
+	Unverified uint64 `json:"unverified"`
+	Malformed  uint64 `json:"malformed"`
+}
 
 // AnswerCache keeps complete encoded answers, in front of the record cache.
 type AnswerCache struct {
@@ -128,6 +139,8 @@ type ZoneChange struct {
 	Added         []Record `json:"added"`
 	AddedTotal    int      `json:"added_total"`
 	DNSSECRecords int      `json:"dnssec_records"`
+	// Only the addresses of ANAME targets changed (EasyDNS 0.1.14).
+	AliasRefresh bool `json:"alias_refresh"`
 }
 type ZoneHistory struct {
 	Items  []ZoneChange `json:"items"`
@@ -166,6 +179,36 @@ type Zone struct {
 	// Reported since EasyDNS 0.1.11.
 	Queries *uint64 `json:"queries"`
 	Signed  *bool   `json:"signed"`
+	// Reported since EasyDNS 0.1.14, also when the zone has no ANAME record.
+	Aliases []Alias `json:"aliases"`
+}
+
+// Alias is an ANAME record with the addresses its target has now.
+type Alias struct {
+	Name        string   `json:"name"`
+	Target      string   `json:"target"`
+	TTL         uint32   `json:"ttl"`
+	Addresses   []string `json:"addresses"`
+	CheckedUnix *int64   `json:"checked_unix"`
+	ChangedUnix *int64   `json:"changed_unix"`
+	NextUnix    *int64   `json:"next_unix"`
+	Error       *string  `json:"error"`
+}
+
+// Since0114 tells whether the server knows ANAME records and transfers over TLS.
+func (z Zone) Since0114() bool { return z.Aliases != nil }
+
+// Alias finds the state of the ANAME record of a name.
+func (z Zone) Alias(name, rtype string) *Alias {
+	if rtype != "ANAME" {
+		return nil
+	}
+	for i := range z.Aliases {
+		if strings.EqualFold(z.Aliases[i].Name, name) {
+			return &z.Aliases[i]
+		}
+	}
+	return nil
 }
 
 // Secondary transfer client settings. The TSIG key here signs outbound
@@ -176,6 +219,15 @@ type TransferClientConfig struct {
 	TSIGKey      *string `json:"tsig_key"`
 	Timeout      string  `json:"timeout"`
 	MaxRecords   uint64  `json:"max_records"`
+	// Transfers over TLS (RFC 9103), since EasyDNS 0.1.14.
+	TLS *TransferTLS `json:"tls"`
+}
+
+// TransferTLS is how a secondary checks the certificate of its primaries.
+type TransferTLS struct {
+	Name      string   `json:"name"`
+	CAFile    string   `json:"ca_file,omitempty"`
+	PinSHA256 []string `json:"pin_sha256,omitempty"`
 }
 
 type ConfigIssue struct {
@@ -206,6 +258,8 @@ type ZoneConfig struct {
 	AllowNotify     []string             `json:"allow_notify"`
 	TransferTSIGKey *string              `json:"transfer_tsig_key"`
 	NotifyTSIGKey   *string              `json:"notify_tsig_key"`
+	// The zone is given away only over TLS or QUIC.
+	TransferRequireTLS bool `json:"transfer_require_tls"`
 }
 
 func (z Zone) IsPrimary() bool   { return strings.EqualFold(z.Kind, "primary") }
@@ -309,6 +363,13 @@ type QueryResult struct {
 	Answers   []Record `json:"answers"`
 	Authority []Record `json:"authority"`
 	ElapsedMS float64  `json:"elapsed_ms"`
+	// Why the server answered this way (RFC 8914), since EasyDNS 0.1.14.
+	EDE *ExtendedError `json:"ede"`
+}
+type ExtendedError struct {
+	Code int    `json:"code"`
+	Name string `json:"name"`
+	Text string `json:"text"`
 }
 type AuditItem struct {
 	TimeUnix int64  `json:"time_unix"`

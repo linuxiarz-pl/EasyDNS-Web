@@ -19,7 +19,7 @@ import (
 	"path/filepath"
 )
 
-var Version = "0.4.1"
+var Version = "0.5.0"
 
 func New(cfg config.Config) (*Server, error) {
 	a, err := newAuth(cfg)

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0: ANAME records and transfers over TLS
+
+The new parts need EasyDNS 0.1.14; with older servers they are not shown and everything else works as before.
+
+- ANAME (ALIAS) records can be added and edited, on the Records page and in the form. The addresses the target has now, or the reason of a failed lookup, are under the record.
+- History says when a version came only from new addresses of an ANAME target. Check reports a target without an address.
+- Zone settings: transfers over TLS with a certificate name, CA file and pins on a secondary; "only over TLS or QUIC" on a primary. Details of a zone show which is in use.
+- DNS lookup shows the reason the server gives for an error (Extended DNS Error).
+- Metrics of a single server show queries with a valid DNS Cookie.
+
 ## 0.4.1: zone check without IPv6
 
 - Check shows IPv6 addresses of name servers as not checked when the server has no IPv6 (EasyDNS 0.1.13).
