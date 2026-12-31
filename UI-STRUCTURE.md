@@ -6,6 +6,10 @@ The menu is at the top: Start, Zones, Resolver (Upstreams, Cache, DNS lookup), F
 
 - `POST /zones/{zone}/records/batch` saves the changes collected on the Records page.
 - `POST /theme` stores light or dark in a cookie.
+- `/zones/{zone}/check` lists mistakes in a zone and what its name servers and parent zone answer.
+- `/records?q=` searches all zones; `/records/replace?from=&to=` previews a replacement and `POST` to the same address makes it in the ticked zones.
+- `/activity?minutes=` shows what is asked now and refreshes itself every 10 seconds; `POST /activity/allow` puts a name on the allowlist.
+- `POST /policies/pause` with `minutes` pauses blocking, `minutes=0` ends the pause.
 - `/zones/{zone}/history` lists the saved versions of a zone, `/zones/{zone}/restore?serial=N` shows what going back would change, and `POST` to the same address does it.
 
 Without JavaScript, adding, editing and deleting a record still use their own pages. The tree below lists the pages.
@@ -27,6 +31,7 @@ DNS
         Delete record           /zones/{zone}/records/{id}/delete
       History                   /zones/{zone}/history
         Restore a version       /zones/{zone}/restore?serial=N
+      Check                     /zones/{zone}/check
       Transfers                 /zones/{zone}/transfers
       DNSSEC (read only)        /zones/{zone}/dnssec
       Operations                /zones/{zone}/operations
@@ -46,6 +51,7 @@ MONITORING & SYSTEM
   Cache                         /cache
   Metrics                       /metrics
   Audit log                     /audit
+  Right now                     /activity
   Query log                     /query-log
     Resolver stream             /query-log?stream=resolver-query
     Authoritative-zone stream   /query-log?stream=zone-query

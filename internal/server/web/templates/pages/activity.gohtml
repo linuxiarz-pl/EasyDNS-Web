@@ -1,0 +1,12 @@
+{{define "content"}}{{template "blocking" .}}
+{{if .Data.ActivityNote}}<div class="notice-inline">{{.Data.ActivityNote}}</div>{{else}}
+<div class="section-head"><nav class="periods" aria-label="Period">{{range minutes}}<a href="/activity?minutes={{.}}" {{if eq . $.Data.Minutes}}class="active" aria-current="true"{{end}}>{{.}} minutes</a>{{end}}</nav>
+<div>{{if .Data.Blocking}}{{if and .Data.Blocking.Enabled (not .Data.Blocking.PausedUntil)}}{{template "pause" .}}{{end}}{{end}}</div></div>
+<div data-live="10">{{with .Data.Top}}<p class="origin">; {{int .Queries}} {{if eq .Queries 1}}query{{else}}queries{{end}} in the last {{span .Seconds}}{{if gt .SampledEvery 1}}, estimated from every {{.SampledEvery}}th query{{end}}</p>{{end}}
+<div class="top-lists">{{range $list := .Data.TopLists}}<section><h2>{{.Title}}</h2>
+{{if .Rows}}<table class="zonefile"><thead><tr><th scope="col">{{.Column}}</th><th scope="col" class="right">queries</th><th scope="col"><span class="sr-only">Share</span></th>{{if .Action}}<th scope="col"><span class="sr-only">Actions</span></th>{{end}}</tr></thead><tbody>
+{{range .Rows}}<tr><th scope="row">{{.Name}}</th><td class="right">{{int .Count}}</td><td><span class="bar-track"><span class="bar-fill" data-count="{{.Count}}" data-total="{{$list.Total}}"></span></span></td>{{if eq $list.Action "look"}}<td class="right"><a href="/query?name={{.Name}}&amp;type=A" aria-label="Look up {{.Name}}">Look up</a></td>{{else if eq $list.Action "allow"}}<td class="right"><form method="post" action="/activity/allow"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{.Name}}"><button class="link-button" type="submit" aria-label="Allow {{.Name}}">Allow</button></form></td>{{end}}</tr>
+{{end}}</tbody></table>{{else}}<p class="subtle">{{.Empty}}</p>{{end}}
+{{if and (eq .Column "client") $.Data.Top.ClientsAnonymized}}<p class="subtle">Clients are counted by network, because the <a href="/query-log?stream=resolver-query">query log settings</a> hide full addresses.</p>{{end}}</section>
+{{end}}</div></div>
+<p class="metrics-footnote">Kept in memory for one hour, never written to disk. Counts of rare names may be missing.</p>{{end}}{{end}}

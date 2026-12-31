@@ -29,11 +29,28 @@
       else input.form.submit();
     });
   });
-  document.querySelectorAll('.bar-fill[data-count]').forEach(bar => {
+  const drawBars = root => root.querySelectorAll('.bar-fill[data-count]').forEach(bar => {
     const count = Number(bar.dataset.count), total = Number(bar.dataset.total);
     const ratio = Number.isFinite(count) && Number.isFinite(total) && total > 0 ? 100 * count / total : 0;
     bar.style.width = Math.max(0, Math.min(100, ratio)) + '%';
     bar.title = ratio.toFixed(1) + '% of total';
+  });
+  drawBars(document);
+  // Parts that refresh by themselves: load the same page again and take that
+  // part from it. Not while the tab is hidden or someone is using the part.
+  document.querySelectorAll('[data-live]').forEach(part => {
+    let busy = false;
+    const timer = setInterval(async () => {
+      if (busy || document.hidden || part.contains(document.activeElement)) return;
+      busy = true;
+      try {
+        const r = await fetch(location.pathname + location.search.replace(/([?&])notice=[^&]*/, '$1'), {credentials: 'same-origin'});
+        if (r.redirected) { clearInterval(timer); location.reload(); return; } // signed out
+        if (!r.ok) return;
+        const fresh = new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('[data-live]');
+        if (fresh && !part.contains(document.activeElement)) { part.replaceChildren(...fresh.childNodes); drawBars(part); }
+      } catch { /* the next round tries again */ } finally { busy = false; }
+    }, Number(part.dataset.live) * 1000);
   });
   // Zone editor: changes collect on the page and are sent together. Without
   // JavaScript the same links open the full-page forms.

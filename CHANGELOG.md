@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0: less memory, watching and changing all zones
+
+The new pages need EasyDNS 0.1.12; older servers keep working and the pages say what is missing.
+
+- Uses far less memory. With 30 days of samples of two servers the peak went from 824 MB to 66 MB, a 30-day chart takes 0.3 s instead of 8 s, and the history file shrinks from 282 MB to 43 MB.
+- **The history file is converted at the first start and version 0.3.0 cannot read it afterwards.** Copy `/var/lib/easydns-ui/history.edkv` before the upgrade if you may want to go back.
+- Right now (Activity): the most asked names, clients, blocked, missing and failed names of the last 5, 15 or 60 minutes. Refreshes by itself. A blocked name can be allowed from there.
+- Check (on each zone): mistakes in the records, the serial on every name server, delegation and DS in the parent zone, each with a hint what to do.
+- Find records: search names and values in all zones.
+- Replace an address: a new address or host name in place of an old one in all zones, with a preview and a choice of zones.
+- Blocking can be paused for a while; it starts again by itself. The start page shows it.
+- Charts no longer show a gap where a rate was exactly zero.
+
 ## 0.3.0: zone history, saving in one step, more statistics
 
 Made for EasyDNS 0.1.11; older servers keep working.

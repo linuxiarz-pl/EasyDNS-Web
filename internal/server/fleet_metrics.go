@@ -70,9 +70,9 @@ func (s *Server) fetchFleetMetrics(ctx context.Context) ([]FleetMetricsNode, eas
 				result[i] = item
 				return
 			}
-			current, sampleError, last := history.Snapshot()
+			_, count, sampleError, last := history.Status()
 			item.LastPoll, item.LastError = last, sampleError
-			item.Samples = len(current)
+			item.Samples = count
 			reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
 			if _, err := api.Get(reqCtx, "/api/v1/stats", &item.Stats); err != nil {
@@ -133,29 +133,21 @@ func saturatingAdd(a, b uint64) uint64 {
 func (s *Server) fleetTelemetry(w http.ResponseWriter, r *http.Request, mode string) {
 	window := telemetry.ParseWindow(r.URL.Query().Get("range"), r.URL.Query().Get("step"), time.Now().UTC())
 	all := s.nodes.All()
-	nodes := make([]telemetry.FleetNode, 0, len(all))
-	for _, n := range all {
+	nodes := make([]telemetry.FleetNode, len(all))
+	histories := make([]*telemetry.History, len(all))
+	for i, n := range all {
+		nodes[i] = telemetry.FleetNode{ID: n.ID, Name: n.Name, Role: n.Role}
 		_, _, history, ok := s.nodes.Get(n.ID)
 		if !ok {
 			// Preserve the node as a missing contributor when it is removed
 			// concurrently with this request. Never display a partial total.
-			nodes = append(nodes, telemetry.FleetNode{ID: n.ID, Name: n.Name, Role: n.Role, Error: "Server connection no longer available"})
+			nodes[i].Error = "Server connection no longer available"
 			continue
 		}
-		samples, errText, last := history.Snapshot()
-		if window.Span > telemetry.MaxHistory && s.historyDB != nil {
-			var err error
-			samples, err = history.Since(window.From)
-			if err != nil {
-				samples = nil
-				errText = "Cannot read persistent metrics: " + err.Error()
-			}
-		}
-		nodes = append(nodes, telemetry.FleetNode{
-			ID: n.ID, Name: n.Name, Role: n.Role,
-			Samples: samples, Error: errText, LastPoll: last,
-		})
+		histories[i] = history
+		_, _, nodes[i].Error, nodes[i].LastPoll = history.Status()
 	}
+	sum := telemetry.FleetWindow(nodes, histories, window, mode == "aggregate")
 	response := map[string]any{
 		"mode": mode, "nodes": nodes, "total": len(all),
 		"intervalSeconds": 15,
@@ -163,13 +155,8 @@ func (s *Server) fleetTelemetry(w http.ResponseWriter, r *http.Request, mode str
 		"from": window.From, "to": window.To, "retentionHours": s.retentionDays * 24, "persistent": s.historyDB != nil,
 	}
 	if mode == "aggregate" {
-		// Aggregate raw aligned samples first; independently downsampling each
-		// node would destroy time alignment and bias fleet values.
-		response["samples"] = telemetry.WindowFleet(telemetry.AggregateFleet(nodes), window)
+		response["samples"] = sum
 		response["aggregation"] = "strict-complete: rates sum only when every server has a fresh sample; cache ratio weighted by cache lookups; latency per node"
-	}
-	for i := range nodes {
-		nodes[i].Samples = telemetry.WindowSamples(nodes[i].Samples, window)
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")

@@ -65,6 +65,7 @@ func (s *Server) policies(w http.ResponseWriter, r *http.Request) {
 	if e := s.get(r.Context(), "/api/v1/policies", &d.Policies); e != nil {
 		d.Error = e.Error()
 	} else {
+		d.Blocking = d.Policies.Blocking
 		d.Form = map[string]string{"allowlist": joinStrings(d.Policies.Policy["allowlist"]), "block_action": fmt.Sprint(d.Policies.Policy["block_action"])}
 	}
 	s.render(w, r, "policies", "Policies", "Inspect DNS policy and edit only the two REST-writable fields.", "policies", "RESOLUTION / POLICIES", d)
@@ -213,11 +214,11 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 		d.MetricNodes, d.MetricTotals, d.MetricOnline, d.MetricHasCache = s.fetchFleetMetrics(r.Context())
 		d.MetricTotal = len(d.MetricNodes)
 	}
-	sm, e, last := s.telemetry.Snapshot()
-	if len(sm) > 0 {
-		d.RecentQueryRate = sm[len(sm)-1].QueryRate
+	newest, count, e, last := s.telemetry.Status()
+	if newest != nil {
+		d.RecentQueryRate = newest.QueryRate
 	}
-	d.SamplingCount = len(sm)
+	d.SamplingCount = count
 	d.SamplingTime = last.Local()
 	d.SamplingError = e
 	subtitle := "Real counters and live samples collected by this panel."
@@ -248,14 +249,11 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request) {
 		} else {
 			archived = true
 		}
-		if saved, e := s.storedAudit(key); e != nil {
+		if saved, e := s.storedAudit(key, n); e != nil {
 			if d.Error == "" {
 				d.Error = "Cannot read audit archive: " + e.Error()
 			}
 		} else if archived {
-			if len(saved) > n {
-				saved = saved[:n]
-			}
 			d.Audit = saved
 		}
 	}

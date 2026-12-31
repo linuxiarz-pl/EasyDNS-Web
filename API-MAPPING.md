@@ -17,6 +17,11 @@ The Go panel accesses a selected EasyDNS instance via REST v1 using server-side 
 | Delete API-created zone | DELETE `/zones/{zone}` | Only overlay-owned resource |
 | Records list / add | GET/POST `/zones/{zone}/records` | Paginated records and Primary record create |
 | Save several changes | POST `/zones/{zone}/records/batch` | EasyDNS 0.1.11; all or nothing, one new serial; older servers answer 405 and get the changes one by one |
+| Check a zone | GET `/zones/{zone}/check` | EasyDNS 0.1.12; the panel turns each finding code into a sentence and shows unknown codes as they are |
+| Find records | GET `/records/search` | EasyDNS 0.1.12 |
+| Replace an address | POST `/records/replace` | EasyDNS 0.1.12; `dry_run` for the preview, then only the ticked zones with their serials |
+| Right now | GET `/stats/top`, POST `/policies/allowlist` | EasyDNS 0.1.12; admin token |
+| Pause blocking | POST / DELETE `/policies/pause` | EasyDNS 0.1.12; state from `blocking` in `/status` and `/policies` |
 | Zone history / restore | GET `/zones/{zone}/history`, POST `/zones/{zone}/restore` | EasyDNS 0.1.11; versions kept by the zone journal, restore publishes a new serial |
 | Record by ID / edit / delete | GET/PUT/DELETE `/zones/{zone}/records/{id}` | Direct lookup, ETag-controlled mutation |
 | Secondary sync / NOTIFY / transfer history | POST `/zones/{zone}/sync`, POST `/notify`, GET `/transfers` | Existing native DNS operations |

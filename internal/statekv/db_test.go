@@ -112,3 +112,57 @@ func TestTailRecoveryChecksumAndSymlinkSafety(t *testing.T) {
 	}
 }
 func len64(s []byte) int64 { return int64(len(s)) }
+
+func TestSamplesStayInOrderAndAreReplaced(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.edkv")
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	at := func(i int) time.Time { return now.Add(time.Duration(i) * time.Second) }
+	for _, i := range []int{1, 2, 5, 3, 2, 9} {
+		value := strings.Repeat("v", i)
+		if i == 2 && len(db.series["m/n/"]) > 2 {
+			value = "again"
+		}
+		if err := db.PutSample("n", at(i), []byte(value), now.Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.PutSample("n", at(4), []byte("old"), now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.PutSample("n/x", at(4), nil, now); err == nil {
+		t.Fatal("bad name accepted")
+	}
+	check := func() {
+		t.Helper()
+		got := ""
+		if err := db.Samples("n", at(2), at(9), now, func(_ time.Time, b []byte) error { got += string(b) + " "; return nil }); err != nil || got != "again vvv vvvvv " {
+			t.Fatalf("%q %v", got, err)
+		}
+		if e, err := db.Scan("m/n/", "", now, 0); err != nil || len(e) != 5 {
+			t.Fatalf("%v %v", e, err)
+		}
+		if e, err := db.Latest("m/", now, 2); err != nil || len(e) != 2 || string(e[0].Value) != "vvvvvvvvv" || string(e[1].Value) != "vvvvv" {
+			t.Fatalf("%v %v", e, err)
+		}
+	}
+	check()
+	if err := db.Compact(now); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	if err := db.PutSample("n", at(10), []byte("x"), now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if db, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, last, ok := db.SampleBounds("n", now); !ok || !last.Equal(at(10)) {
+		t.Fatal(last, ok)
+	}
+}

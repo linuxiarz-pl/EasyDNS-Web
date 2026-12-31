@@ -48,7 +48,7 @@ func TestTransferAuditArchivesSurviveRestartAndRemainScoped(t *testing.T) {
 	if rows, err := s.storedTransfers("node2", "one.example"); err != nil || len(rows) != 0 {
 		t.Fatalf("cross-node history: %+v %v", rows, err)
 	}
-	if rows, err := s.storedAudit("node1"); err != nil || len(rows) != 1 || rows[0].Action != "zone-create" {
+	if rows, err := s.storedAudit("node1", 0); err != nil || len(rows) != 1 || rows[0].Action != "zone-create" {
 		t.Fatalf("audit: %+v %v", rows, err)
 	}
 	if err := db.Compact(time.Now()); err != nil {
@@ -93,7 +93,7 @@ func TestBackgroundCaptureAndDNSSECUI(t *testing.T) {
 	if rows, err := s.storedTransfers(key, "one.example."); err != nil || len(rows) != 1 {
 		t.Fatalf("background transfer capture failed %+v %v", rows, err)
 	}
-	if rows, err := s.storedAudit(key); err != nil || len(rows) != 1 {
+	if rows, err := s.storedAudit(key, 0); err != nil || len(rows) != 1 {
 		t.Fatalf("background audit capture failed %+v %v", rows, err)
 	}
 	w := panelRequest(t, s, "GET", "/zones/one.example./dnssec", nil, nil)

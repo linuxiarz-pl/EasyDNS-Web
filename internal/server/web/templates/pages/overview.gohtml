@@ -2,7 +2,7 @@
 <div class="start-head"><h1><span class="semi" aria-hidden="true">; </span>{{.Data.Headline}}</h1>
 <p><span class="semi" aria-hidden="true">; </span>{{if .Data.RecentQueryRate}}{{float .Data.RecentQueryRate}} queries/s, {{end}}{{int .Data.Stats.QueriesTotal}} {{if eq .Data.Stats.QueriesTotal 1}}query{{else}}queries{{end}} since start, {{pct .Data.Stats.CacheHitRate}} from cache, p95 {{ms .Data.Stats.LatencyP95S}}, up {{span .Data.Status.UptimeSeconds}}</p>
 <p><span class="semi" aria-hidden="true">; </span>{{.Data.PrimaryTotal}} primary, {{.Data.SecondaryTotal}} secondary zones{{if .Data.LateTotal}}, <mark>{{.Data.LateTotal}} needs you</mark>{{end}}</p></div>
-<div class="with-aside"><div>
+<div class="with-aside"><div>{{template "blocking" .}}
 {{range .Data.Delayed}}<section class="attention"><div><h2>{{.Name}} {{if .Expired}}has expired{{else}}has not synced{{end}}</h2><p>{{if .Status.LastError}}{{.Status.LastError}}. {{end}}Last good sync: {{.LastSync}}. {{if .Expired}}The zone no longer answers.{{else}}The zone {{.Next}}.{{end}}</p></div>
 <form method="post" action="{{zoneurl .Name}}/sync"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="confirm" value="yes"><button class="btn-ui btn-primary-ui" type="submit">Try sync again</button></form><a href="{{zoneurl .Name}}/transfers">Transfer log</a></section>{{end}}
 <section><div class="section-head"><h2>Zones</h2><div><a href="/zones/import">Import a file</a><a class="btn-ui" href="/zones/new">New zone</a></div></div>

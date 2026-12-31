@@ -3,11 +3,10 @@
 package telemetry
 
 import (
-	"bytes"
 	"context"
-	"encoding/gob"
 	"fmt"
 	"git.linuxiarz.pl/gru/EasyDNS-Web/internal/statekv"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -60,7 +59,7 @@ type Sample struct {
 
 type History struct {
 	mu        sync.RWMutex
-	samples   []Sample
+	points    []point // the last MaxHistory
 	lastErr   string
 	lastPoll  time.Time
 	db        *statekv.DB
@@ -68,7 +67,10 @@ type History struct {
 	retention time.Duration
 }
 
-func New() *History { return &History{samples: make([]Sample, 0, maxSamples)} }
+// maxGap is the longest time between two polls that still gives a rate.
+const maxGap = PollInterval * 5 / 2
+
+func New() *History { return &History{} }
 
 // Attach restores recent in-memory samples and connects durable sampling for a
 // stable node ID. Older retained samples remain on disk for long chart ranges.
@@ -76,74 +78,91 @@ func (h *History) Attach(db *statekv.DB, id string, retention time.Duration) err
 	if db == nil || id == "" || strings.ContainsAny(id, "/\x00") || retention <= 0 {
 		return fmt.Errorf("invalid persistent telemetry parameters")
 	}
-	prefix := "m/" + id + "/"
-	since := time.Now().UTC().Add(-MaxHistory)
-	entries, err := db.Scan(prefix, prefix+fmt.Sprintf("%020d", since.UnixNano()), time.Now(), maxSamples+1)
+	now := time.Now()
+	points, err := stored(db, id, now.Add(-MaxHistory), forever)
 	if err != nil {
 		return err
 	}
-	samples := make([]Sample, 0, len(entries))
-	for _, ent := range entries {
-		var sample Sample
-		if err := gob.NewDecoder(bytes.NewReader(ent.Value)).Decode(&sample); err != nil {
-			return fmt.Errorf("decode metric sample: %w", err)
-		}
-		samples = append(samples, sample)
-	}
-	if len(samples) > maxSamples {
-		samples = samples[len(samples)-maxSamples:]
+	if len(points) > maxSamples {
+		points = points[len(points)-maxSamples:]
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.db, h.nodeID, h.retention = db, id, retention
-	h.samples = samples
-	if len(samples) > 0 {
-		h.lastPoll = samples[len(samples)-1].Time
+	h.points = points
+	if len(points) > 0 {
+		h.lastPoll = points[len(points)-1].time()
 	}
 	return nil
 }
 
-// Since returns recorded metrics from the binary database on long windows;
-// the database indexes samples by node and UTC timestamp.
-func (h *History) Since(since time.Time) ([]Sample, error) {
+var forever = time.Unix(0, 1<<62)
+
+func stored(db *statekv.DB, id string, from, to time.Time) ([]point, error) {
+	var points []point
+	var d decoder
+	err := db.Samples(id, from, to, time.Now(), func(at time.Time, b []byte) error {
+		p, err := d.decode(at, b)
+		if err != nil {
+			return fmt.Errorf("decode metric sample: %w", err)
+		}
+		points = append(points, p)
+		return nil
+	})
+	return points, err
+}
+
+// between returns the samples in [from, to), from memory if it has them all.
+func (h *History) between(from, to time.Time) ([]Sample, error) {
+	// the first sample needs the one before it to have rates
+	lead := from.Add(-maxGap)
 	h.mu.RLock()
 	db, id := h.db, h.nodeID
-	samples := append([]Sample(nil), h.samples...)
+	var points []point
+	if db == nil || len(h.points) > 0 && h.points[0].at <= lead.UnixNano() {
+		first := sort.Search(len(h.points), func(i int) bool { return h.points[i].at >= lead.UnixNano() })
+		end := sort.Search(len(h.points), func(i int) bool { return h.points[i].at >= to.UnixNano() })
+		points = append(points, h.points[first:max(first, end)]...)
+		db = nil
+	}
 	h.mu.RUnlock()
-	if db == nil || len(samples) > 0 && !since.Before(samples[0].Time) {
-		return filterSamples(samples, since), nil
-	}
-	prefix := "m/" + id + "/"
-	entries, err := db.Scan(prefix, prefix+fmt.Sprintf("%020d", since.UnixNano()), time.Now(), 0)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]Sample, 0, len(entries))
-	for _, ent := range entries {
-		var p Sample
-		if err := gob.NewDecoder(bytes.NewReader(ent.Value)).Decode(&p); err != nil {
-			return nil, fmt.Errorf("decode metric sample: %w", err)
-		}
-		if !p.Time.Before(since) {
-			result = append(result, p)
+	if db != nil {
+		var err error
+		if points, err = stored(db, id, lead, to); err != nil {
+			return nil, err
 		}
 	}
-	return result, nil
-}
-func filterSamples(samples []Sample, since time.Time) []Sample {
-	i := 0
-	for i < len(samples) && samples[i].Time.Before(since) {
-		i++
+	out := make([]Sample, 0, len(points))
+	for i := range points {
+		if points[i].at < from.UnixNano() {
+			continue
+		}
+		var prev *point
+		if i > 0 {
+			prev = &points[i-1]
+		}
+		out = append(out, points[i].sample(prev))
 	}
-	return samples[i:]
+	return out, nil
 }
-func delta(a, b uint64, secs float64) *float64 {
-	if secs <= 0 || b < a {
-		return nil
+
+// bounds returns the times of the first and last known sample.
+func (h *History) bounds() (first, last time.Time, ok bool) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if h.db != nil {
+		if first, last, ok = h.db.SampleBounds(h.nodeID, time.Now()); ok {
+			return
+		}
 	}
-	v := float64(b-a) / secs
-	return &v
+	if len(h.points) == 0 {
+		return
+	}
+	return h.points[0].time(), h.points[len(h.points)-1].time(), true
 }
+
+// Since returns all samples from a time on.
+func (h *History) Since(since time.Time) ([]Sample, error) { return h.between(since, forever) }
 func cachePercent(hits, misses *float64) *float64 {
 	if hits == nil || misses == nil || *hits+*misses <= 0 {
 		return nil
@@ -159,66 +178,59 @@ func errorPercent(total, servfail, refused *float64) *float64 {
 	return &v
 }
 func (h *History) Record(t time.Time, s easydns.Stats) {
-	p := Sample{
-		Time: t, QueriesTotal: s.QueriesTotal, NoError: s.Responses["noerror"], NXDomain: s.Responses["nxdomain"],
-		ServFail: s.Responses["servfail"], Refused: s.Responses["refused"], Blocked: s.Blocked, RateLimited: s.RateLimited,
-		CacheHits: s.Cache.Hits, CacheMisses: s.Cache.Misses, CacheEvictions: s.Cache.Evictions,
-		Authoritative: s.Sources["authoritative"], Recursive: s.Sources["recursive"], Forward: s.Sources["forward"], Cached: s.Sources["cache"],
-		CacheEntries: float64(s.Cache.Entries), P50MS: s.LatencyP50S * 1000, P95MS: s.LatencyP95S * 1000, P99MS: s.LatencyP99S * 1000,
-	}
+	p := newPoint(t, s)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if len(h.samples) > 0 {
-		prev := h.samples[len(h.samples)-1]
-		secs := t.Sub(prev.Time).Seconds()
-		// Never average a counter delta across a restart, poll outage or
-		// longer gap. Missing intervals remain missing on the charts.
-		if secs > 0 && secs <= 2.5*PollInterval.Seconds() {
-			p.QueryRate = delta(prev.QueriesTotal, p.QueriesTotal, secs)
-			p.NoErrorRate = delta(prev.NoError, p.NoError, secs)
-			p.NXDomainRate = delta(prev.NXDomain, p.NXDomain, secs)
-			p.ServFailRate = delta(prev.ServFail, p.ServFail, secs)
-			p.RefusedRate = delta(prev.Refused, p.Refused, secs)
-			p.BlockedRate = delta(prev.Blocked, p.Blocked, secs)
-			p.RateLimitedRate = delta(prev.RateLimited, p.RateLimited, secs)
-			p.SourceAuthRate = delta(prev.Authoritative, p.Authoritative, secs)
-			p.SourceRecursiveRate = delta(prev.Recursive, p.Recursive, secs)
-			p.SourceForwardRate = delta(prev.Forward, p.Forward, secs)
-			p.SourceCacheRate = delta(prev.Cached, p.Cached, secs)
-			p.CacheHitsRate = delta(prev.CacheHits, p.CacheHits, secs)
-			p.CacheMissesRate = delta(prev.CacheMisses, p.CacheMisses, secs)
-			p.CacheEvictionsRate = delta(prev.CacheEvictions, p.CacheEvictions, secs)
-			p.CacheHitRate = cachePercent(p.CacheHitsRate, p.CacheMissesRate)
-			p.ErrorRate = errorPercent(p.QueryRate, p.ServFailRate, p.RefusedRate)
-		}
-	}
+	h.lastErr = ""
 	if h.db != nil {
-		var buf bytes.Buffer
-		if err := gob.NewEncoder(&buf).Encode(p); err != nil {
-			h.lastErr = "Metric serialization failed"
-		} else {
-			key := fmt.Sprintf("m/%s/%020d", h.nodeID, t.UnixNano())
-			if err := h.db.Put(key, buf.Bytes(), t.Add(h.retention)); err != nil {
-				h.lastErr = "Persistent metric write failed: " + err.Error()
-			} else {
-				h.lastErr = ""
-			}
+		if err := h.db.PutSample(h.nodeID, t, p.encode(), t.Add(h.retention)); err != nil {
+			h.lastErr = "Persistent metric write failed: " + err.Error()
 		}
-	} else {
-		h.lastErr = ""
 	}
-	h.samples = append(h.samples, p)
-	if len(h.samples) > maxSamples {
-		// Copy to free old backing arrays rather than retaining unbounded memory.
-		h.samples = append([]Sample(nil), h.samples[len(h.samples)-maxSamples:]...)
+	if len(h.points) >= maxSamples+maxSamples/8 {
+		h.points = h.points[:copy(h.points, h.points[len(h.points)-maxSamples+1:])]
 	}
+	h.points = append(h.points, p)
 	h.lastPoll = t
 }
 func (h *History) Failed(msg string) { h.mu.Lock(); defer h.mu.Unlock(); h.lastErr = msg }
+
+// Snapshot returns the samples of the last day.
 func (h *History) Snapshot() ([]Sample, string, time.Time) {
+	from := time.Unix(0, 0)
+	h.mu.RLock()
+	if len(h.points) > maxSamples {
+		from = h.points[len(h.points)-maxSamples].time()
+	}
+	points := h.points
+	out := make([]Sample, 0, min(len(points), maxSamples))
+	for i := range points {
+		if points[i].at < from.UnixNano() {
+			continue
+		}
+		var prev *point
+		if i > 0 {
+			prev = &points[i-1]
+		}
+		out = append(out, points[i].sample(prev))
+	}
+	defer h.mu.RUnlock()
+	return out, h.lastErr, h.lastPoll
+}
+
+// Status is the newest sample, or nil, and how many the last day has.
+func (h *History) Status() (last *Sample, count int, problem string, polled time.Time) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	return append([]Sample(nil), h.samples...), h.lastErr, h.lastPoll
+	if n := len(h.points); n > 0 {
+		var prev *point
+		if n > 1 {
+			prev = &h.points[n-2]
+		}
+		s := h.points[n-1].sample(prev)
+		last = &s
+	}
+	return last, min(len(h.points), maxSamples), h.lastErr, h.lastPoll
 }
 func (h *History) Run(ctx context.Context, c *easydns.Client) {
 	poll := func() {

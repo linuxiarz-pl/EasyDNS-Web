@@ -34,16 +34,13 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	if s.historyDB != nil {
 		key := multiserver.StorageID(s.selectedNode)
 		archived := s.archiveAudit(key, audits.Items) == nil
-		if saved, e := s.storedAudit(key); e == nil && archived {
-			if len(saved) > 6 {
-				saved = saved[:6]
-			}
+		if saved, e := s.storedAudit(key, 6); e == nil && archived {
 			d.Audit = saved
 		}
 	}
-	smp, e, last := s.telemetry.Snapshot()
-	if len(smp) > 0 {
-		d.RecentQueryRate = smp[len(smp)-1].QueryRate
+	newest, count, e, last := s.telemetry.Status()
+	if newest != nil {
+		d.RecentQueryRate = newest.QueryRate
 	}
 	var groups struct {
 		Items []easydns.UpstreamGroup `json:"items"`
@@ -51,12 +48,13 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	if s.get(r.Context(), "/api/v1/upstreams", &groups) == nil {
 		d.Upstreams = groups.Items
 	}
-	d.SamplingCount = len(smp)
+	d.SamplingCount = count
 	d.SamplingTime = last.Local()
 	d.SamplingError = e
 	if len(errs) > 0 {
 		d.Error = strings.Join(errs, "; ")
 	}
+	d.Blocking = d.Status.Blocking
 	s.startPage(r.Context(), &d)
 	s.render(w, r, "overview", "Overview", "DNS health, authority and resolver operations.", "overview", "DNS  /  OVERVIEW", d)
 }
@@ -198,6 +196,8 @@ func (s *Server) zoneRouter(w http.ResponseWriter, r *http.Request) {
 		s.zoneDetail(w, r, zone, "transfers")
 	case key == "history" && r.Method == "GET":
 		s.zoneDetail(w, r, zone, "history")
+	case key == "check" && r.Method == "GET":
+		s.zoneDetail(w, r, zone, "check")
 	case key == "restore" && r.Method == "GET":
 		s.zoneRestoreForm(w, r, zone, "")
 	case key == "restore" && r.Method == "POST":
@@ -332,6 +332,9 @@ func (s *Server) zoneDetailWith(w http.ResponseWriter, r *http.Request, name, ta
 				}
 			}
 		}
+	}
+	if tab == "check" && err == nil {
+		s.zoneCheck(r.Context(), &d, name)
 	}
 	if tab == "history" && err == nil {
 		s.zoneHistory(r.Context(), &d, name)

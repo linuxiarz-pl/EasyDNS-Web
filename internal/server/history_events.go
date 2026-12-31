@@ -98,12 +98,14 @@ func (s *Server) archiveAudit(nodeID string, items []easydns.AuditItem) error {
 	}
 	return nil
 }
-func (s *Server) storedAudit(nodeID string) ([]easydns.AuditItem, error) {
+
+// storedAudit returns the newest saved events, all of them when limit is 0.
+func (s *Server) storedAudit(nodeID string, limit int) ([]easydns.AuditItem, error) {
 	if s.historyDB == nil {
 		return nil, nil
 	}
 	prefix := eventPrefix("a", nodeID, "")
-	rows, err := s.historyDB.Scan(prefix, prefix, time.Now(), 0)
+	rows, err := s.historyDB.Latest(prefix, time.Now(), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +193,8 @@ func (s *Server) captureNodeEvents(ctx context.Context, n multiserver.Node) erro
 	return errors.Join(errs...)
 }
 func (s *Server) compactHistory(ctx context.Context) {
-	// First sweep also discards expired records left from a previous run.
+	// First sweep also discards expired records left from a previous run and
+	// rewrites samples saved by panels before 0.4.0, which took 10 times more.
 	if err := s.historyDB.Compact(time.Now()); err != nil {
 		slog.Error("history compaction failed", "error", err)
 	}

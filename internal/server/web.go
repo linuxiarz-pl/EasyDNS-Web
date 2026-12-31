@@ -110,6 +110,17 @@ type PageData struct {
 	PrimaryTotal           int
 	SecondaryTotal         int
 	Route                  []RouteStop
+	Blocking               *easydns.Blocking
+	Minutes                int
+	Top                    *easydns.Top
+	TopLists               []TopList
+	ActivityNote           string
+	Check                  *easydns.ZoneCheck
+	CheckNote              string
+	Problems               []Problem
+	Found                  *easydns.Found
+	IsAddress              bool
+	Replaced               *easydns.Replaced
 }
 type PageView struct {
 	Title, Subtitle, Page, Active, Breadcrumb, User, CSRF, Message, MessageType string
@@ -279,13 +290,26 @@ func funcs() template.FuncMap {
 		"boardtime": boardTime,
 		"clock":     func(unix int64) string { return boardTime(time.Unix(unix, 0)) },
 		"relname":   relativeName,
-		"ttl":       ttlText,
-		"span":      func(v uint64) string { return span(time.Duration(v) * time.Second) },
-		"safeurl":   safeURL,
-		"redact":    redactURLs,
-		"asjson":    func(v any) string { b, _ := json.MarshalIndent(v, "", "  "); return string(b) },
-		"lower":     strings.ToLower,
-		"eqkind":    strings.EqualFold,
+		"serial": func(v *uint32) string {
+			if v == nil {
+				return ""
+			}
+			return strconv.FormatUint(uint64(*v), 10)
+		},
+		"minutes": func() []int { return activityMinutes },
+		"until": func(b *easydns.Blocking) string {
+			if b == nil || b.PausedUntil == nil {
+				return ""
+			}
+			return time.Unix(*b.PausedUntil, 0).Local().Format("15:04")
+		},
+		"ttl":     ttlText,
+		"span":    func(v uint64) string { return span(time.Duration(v) * time.Second) },
+		"safeurl": safeURL,
+		"redact":  redactURLs,
+		"asjson":  func(v any) string { b, _ := json.MarshalIndent(v, "", "  "); return string(b) },
+		"lower":   strings.ToLower,
+		"eqkind":  strings.EqualFold,
 		"selectval": func(m map[string]string, k string) string {
 			if m == nil {
 				return ""

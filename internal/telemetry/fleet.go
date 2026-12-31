@@ -68,8 +68,7 @@ func AggregateFleet(nodes []FleetNode) []FleetPoint {
 	if earliest.IsZero() {
 		return nil
 	}
-	start := earliest.Truncate(fleetStep).Add(fleetStep)
-	end := latest.Truncate(fleetStep).Add(fleetStep)
+	start, end := gridAfter(earliest), gridAfter(latest)
 	if end.Before(start) {
 		return nil
 	}
@@ -77,6 +76,16 @@ func AggregateFleet(nodes []FleetNode) []FleetPoint {
 	// requests are additionally capped by ParseWindow before this stage.
 	if end.Sub(start) > 30*24*time.Hour {
 		start = end.Add(-30 * 24 * time.Hour)
+	}
+	return aggregateBetween(nodes, start, end)
+}
+
+func gridAfter(t time.Time) time.Time { return t.Truncate(fleetStep).Add(fleetStep) }
+
+// aggregateBetween gives the points of the grid from start to end, inclusive.
+func aggregateBetween(nodes []FleetNode, start, end time.Time) []FleetPoint {
+	if end.Before(start) {
+		return nil
 	}
 	points := make([]FleetPoint, 0, int(end.Sub(start)/fleetStep)+1)
 	index := make([]int, len(nodes))

@@ -5,6 +5,7 @@
 package statekv
 
 import (
+	"bufio"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -41,7 +43,12 @@ type DB struct {
 	path   string
 	index  map[string]location
 	groups map[string][]string
+	series map[string][]point
 	closed bool
+
+	// Rewrite, when set, may replace the value of a sample during Compact, for
+	// example to change how it is encoded. The value is valid only in the call.
+	Rewrite func(value []byte) []byte
 }
 
 // Open opens the exclusive single-writer panel database. A second panel using
@@ -79,7 +86,7 @@ func Open(path string) (*DB, error) {
 		lock.Close()
 		return nil, err
 	}
-	db := &DB{f: f, lock: lock, path: path, index: make(map[string]location), groups: make(map[string][]string)}
+	db := &DB{f: f, lock: lock, path: path, index: make(map[string]location), groups: make(map[string][]string), series: make(map[string][]point)}
 	if err := db.load(); err != nil {
 		db.Close()
 		return nil, err
@@ -99,13 +106,25 @@ func groupKey(key string) string {
 	}
 	return ""
 }
-func (db *DB) addIndexKey(key string) {
-	if _, exists := db.index[key]; exists {
+func (db *DB) setIndex(key string, loc location) {
+	if series, at, ok := seriesKey(key); ok {
+		db.setPoint(series, point{at: at, offset: loc.offset, expires: loc.expires, size: int32(loc.size)})
 		return
 	}
-	if group := groupKey(key); group != "" {
-		db.groups[group] = append(db.groups[group], key)
+	if _, exists := db.index[key]; !exists {
+		if group := groupKey(key); group != "" {
+			db.groups[group] = append(db.groups[group], key)
+		}
 	}
+	db.index[key] = loc
+}
+func (db *DB) lookup(key string) (location, bool) {
+	if series, at, ok := seriesKey(key); ok {
+		p, found := db.findPoint(series, at)
+		return location{offset: p.offset, size: int(p.size), expires: p.expires}, found
+	}
+	loc, ok := db.index[key]
+	return loc, ok
 }
 
 func (db *DB) load() error {
@@ -133,13 +152,15 @@ func (db *DB) load() error {
 		return errors.New("unsupported or corrupt state database format")
 	}
 	offset := int64(len(magic))
+	names := map[string]string{} // one copy of each series name
+	in := bufio.NewReaderSize(io.NewSectionReader(db.f, offset, size-offset), 256<<10)
+	var frame []byte
 	for offset < size {
 		var header [8]byte
-		n, err := db.f.ReadAt(header[:], offset)
-		if err == io.EOF && n < 8 {
+		if size-offset < 8 {
 			return db.trimTail(offset)
 		}
-		if err != nil {
+		if _, err := io.ReadFull(in, header[:]); err != nil {
 			return err
 		}
 		length := int64(binary.LittleEndian.Uint32(header[:4]))
@@ -149,8 +170,11 @@ func (db *DB) load() error {
 		if size-offset-8 < length {
 			return db.trimTail(offset)
 		}
-		frame := make([]byte, length)
-		if _, err := db.f.ReadAt(frame, offset+8); err != nil {
+		if int64(cap(frame)) < length {
+			frame = make([]byte, length)
+		}
+		frame = frame[:length]
+		if _, err := io.ReadFull(in, frame); err != nil {
 			return err
 		}
 		if crc32.Checksum(frame, crcTable) != binary.LittleEndian.Uint32(header[4:]) {
@@ -161,15 +185,29 @@ func (db *DB) load() error {
 		if keylen == 0 || keylen > maxKey || 11+keylen > len(frame) {
 			return fmt.Errorf("invalid key at offset %d", offset)
 		}
-		op := frame[10]
-		key := string(frame[11 : 11+keylen])
-		if op == 0 {
-			delete(db.index, key)
-		} else if op == 1 {
-			db.addIndexKey(key)
-			db.index[key] = location{offset: offset + 8 + 11 + int64(keylen), size: len(frame) - 11 - keylen, expires: expiry}
-		} else {
+		op, key := frame[10], frame[11:11+keylen]
+		if op > 1 {
 			return fmt.Errorf("unknown frame operation at offset %d", offset)
+		}
+		loc := location{offset: offset + 8 + 11 + int64(keylen), size: len(frame) - 11 - keylen, expires: expiry}
+		if series, at, ok := seriesKey(key); ok {
+			name := ""
+			if _, known := db.series[string(series)]; !known {
+				name = strings.Clone(string(series))
+				db.series[name] = nil
+				names[name] = name
+			} else {
+				name = names[string(series)]
+			}
+			if op == 0 {
+				db.dropPoint(name, at)
+			} else {
+				db.setPoint(name, point{at: at, offset: loc.offset, expires: expiry, size: int32(loc.size)})
+			}
+		} else if op == 0 {
+			delete(db.index, string(key))
+		} else {
+			db.setIndex(string(key), loc)
 		}
 		offset += 8 + length
 	}
@@ -213,7 +251,7 @@ func (db *DB) putLocked(key string, value []byte, expires time.Time, ifAbsent bo
 		return false, errors.New("state database closed")
 	}
 	if ifAbsent {
-		if loc, ok := db.index[key]; ok && (loc.expires == 0 || loc.expires > time.Now().UnixNano()) {
+		if loc, ok := db.lookup(key); ok && (loc.expires == 0 || loc.expires > time.Now().UnixNano()) {
 			return false, nil
 		}
 	}
@@ -235,8 +273,7 @@ func (db *DB) putLocked(key string, value []byte, expires time.Time, ifAbsent bo
 	if err = db.f.Sync(); err != nil {
 		return false, err
 	}
-	db.addIndexKey(key)
-	db.index[key] = location{offset: pos + int64(8+11+len(key)), size: len(value), expires: expiry}
+	db.setIndex(key, location{offset: pos + int64(8+11+len(key)), size: len(value), expires: expiry})
 	return true, nil
 }
 func (db *DB) Put(key string, value []byte, expires time.Time) error {
@@ -250,7 +287,18 @@ func (db *DB) PutIfAbsent(key string, value []byte, expires time.Time) (bool, er
 	defer db.mu.Unlock()
 	return db.putLocked(key, value, expires, true)
 }
+
+// Scan returns entries in key order, at most limit of them (0 = all).
 func (db *DB) Scan(prefix, from string, now time.Time, limit int) ([]Entry, error) {
+	return db.scan(prefix, from, now, limit, false)
+}
+
+// Latest returns the last entries in key order, newest first.
+func (db *DB) Latest(prefix string, now time.Time, limit int) ([]Entry, error) {
+	return db.scan(prefix, prefix, now, limit, true)
+}
+
+func (db *DB) scan(prefix, from string, now time.Time, limit int, newest bool) ([]Entry, error) {
 	db.mu.RLock()
 	defer db.mu.RUnlock()
 	if db.closed {
@@ -264,9 +312,18 @@ func (db *DB) Scan(prefix, from string, now time.Time, limit int) ([]Entry, erro
 				keys = append(keys, key)
 			}
 		}
-	} else if groupKey(prefix) == prefix { // requested group is empty
-		return []Entry{}, nil
-	} else {
+	}
+	for name, points := range db.series {
+		if !strings.HasPrefix(name, prefix) {
+			continue
+		}
+		for _, p := range points {
+			if key := p.key(name); p.live(now) && key >= from {
+				keys = append(keys, key)
+			}
+		}
+	}
+	if groupKey(prefix) != prefix {
 		for key, loc := range db.index {
 			if strings.HasPrefix(key, prefix) && key >= from && (loc.expires == 0 || loc.expires > now.UnixNano()) {
 				keys = append(keys, key)
@@ -274,12 +331,15 @@ func (db *DB) Scan(prefix, from string, now time.Time, limit int) ([]Entry, erro
 		}
 	}
 	sort.Strings(keys)
+	if newest {
+		slices.Reverse(keys)
+	}
 	if limit > 0 && len(keys) > limit {
 		keys = keys[:limit]
 	}
 	entries := make([]Entry, 0, len(keys))
 	for _, key := range keys {
-		loc := db.index[key]
+		loc, _ := db.lookup(key)
 		b := make([]byte, loc.size)
 		if _, err := db.f.ReadAt(b, loc.offset); err != nil {
 			return nil, err
@@ -308,8 +368,24 @@ func (db *DB) Compact(now time.Time) error {
 		return err
 	}
 	cleanup := func(e error) error { f.Close(); os.Remove(tmp); return e }
-	if _, err = f.Write(magic); err != nil {
+	out := bufio.NewWriterSize(f, 256<<10)
+	if _, err = out.Write(magic); err != nil {
 		return cleanup(err)
+	}
+	next := &DB{index: make(map[string]location, len(db.index)), groups: make(map[string][]string), series: make(map[string][]point, len(db.series))}
+	pos := int64(len(magic))
+	in := reader{f: db.f}
+	save := func(key string, value []byte, expires int64) error {
+		record, err := encode(key, value, expires, 1)
+		if err != nil {
+			return err
+		}
+		if _, err = out.Write(record); err != nil {
+			return err
+		}
+		next.setIndex(key, location{offset: pos + int64(8+11+len(key)), size: len(value), expires: expires})
+		pos += int64(len(record))
+		return nil
 	}
 	keys := make([]string, 0, len(db.index))
 	for key, loc := range db.index {
@@ -318,25 +394,52 @@ func (db *DB) Compact(now time.Time) error {
 		}
 	}
 	sort.Strings(keys)
-	next := make(map[string]location, len(keys))
 	for _, key := range keys {
 		loc := db.index[key]
-		value := make([]byte, loc.size)
-		if _, err := db.f.ReadAt(value, loc.offset); err != nil {
-			return cleanup(err)
-		}
-		record, err := encode(key, value, loc.expires, 1)
+		value, err := in.value(loc.offset, loc.size)
 		if err != nil {
 			return cleanup(err)
 		}
-		pos, err := f.Seek(0, io.SeekCurrent)
-		if err != nil {
+		if err := save(key, value, loc.expires); err != nil {
 			return cleanup(err)
 		}
-		if _, err = f.Write(record); err != nil {
-			return cleanup(err)
+	}
+	for name, points := range db.series {
+		live := 0
+		for _, p := range points {
+			if p.live(now) {
+				live++
+			}
 		}
-		next[key] = location{offset: pos + int64(8+11+len(key)), size: len(value), expires: loc.expires}
+		if live == 0 {
+			continue
+		}
+		// room for a day of new samples, so that the array is not doubled
+		next.series[name] = make([]point, 0, live+6000)
+		for _, p := range points {
+			if !p.live(now) {
+				continue
+			}
+			value, err := in.value(p.offset, int(p.size))
+			if err != nil {
+				return cleanup(err)
+			}
+			if db.Rewrite != nil {
+				value = db.Rewrite(value)
+			}
+			record, err := encode(p.key(name), value, p.expires, 1)
+			if err != nil {
+				return cleanup(err)
+			}
+			if _, err = out.Write(record); err != nil {
+				return cleanup(err)
+			}
+			next.setPoint(name, point{at: p.at, offset: pos + int64(8+11+len(name)+stampDigits), expires: p.expires, size: int32(len(value))})
+			pos += int64(len(record))
+		}
+	}
+	if err := out.Flush(); err != nil {
+		return cleanup(err)
 	}
 	if err := f.Sync(); err != nil {
 		return cleanup(err)
@@ -351,12 +454,7 @@ func (db *DB) Compact(now time.Time) error {
 	}
 	db.f.Close()
 	db.f = f
-	db.index = make(map[string]location, len(next))
-	db.groups = make(map[string][]string)
-	for key, loc := range next {
-		db.addIndexKey(key)
-		db.index[key] = loc
-	}
+	db.index, db.groups, db.series = next.index, next.groups, next.series
 	_, err = db.f.Seek(0, io.SeekEnd)
 	return err
 }

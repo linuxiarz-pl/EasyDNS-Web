@@ -19,7 +19,7 @@ import (
 	"path/filepath"
 )
 
-var Version = "0.3.0"
+var Version = "0.4.0"
 
 func New(cfg config.Config) (*Server, error) {
 	a, err := newAuth(cfg)
@@ -49,6 +49,7 @@ func New(cfg config.Config) (*Server, error) {
 		if err != nil {
 			return nil, fmt.Errorf("open durable history: %w", err)
 		}
+		db.Rewrite = telemetry.Recode()
 		if err = registry.AttachStore(db, time.Duration(cfg.RetentionDays)*24*time.Hour); err != nil {
 			db.Close()
 			return nil, fmt.Errorf("restore durable history: %w", err)
@@ -244,6 +245,16 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 		s.queryLogPage(w, r)
 	case strings.HasPrefix(r.URL.Path, "/query-log/") && r.Method == "POST":
 		s.queryLogAction(w, r)
+	case r.URL.Path == "/activity" && r.Method == "GET":
+		s.activity(w, r)
+	case r.URL.Path == "/activity/allow" && r.Method == "POST":
+		s.activityAllow(w, r)
+	case r.URL.Path == "/policies/pause" && r.Method == "POST":
+		s.pauseBlocking(w, r)
+	case r.URL.Path == "/records" && r.Method == "GET":
+		s.recordSearch(w, r)
+	case r.URL.Path == "/records/replace" && (r.Method == "GET" || r.Method == "POST"):
+		s.recordReplace(w, r)
 	case r.URL.Path == "/policies/protection" && r.Method == "POST":
 		s.protectionAction(w, r)
 	case r.URL.Path == "/policies/clients/new" && r.Method == "GET":
@@ -393,6 +404,12 @@ func notice(n string) (string, string) {
 		return "Server inventory requires Multi-server management. Enable it in panel settings or in your deployment configuration.", "warn"
 	case "zone-restored":
 		return "The earlier version is restored.", "ok"
+	case "name-allowed":
+		return "The name is on the allowlist now. Clients may keep the old answer for a while.", "ok"
+	case "blocking-paused":
+		return "Blocking is paused.", "ok"
+	case "blocking-resumed":
+		return "Blocking is on again.", "ok"
 	case "records-saved":
 		return "All changes saved.", "ok"
 	case "source-updated":
@@ -420,17 +437,13 @@ func (s *Server) telemetryJSON(w http.ResponseWriter, r *http.Request) {
 		s.fleetTelemetry(w, r, mode)
 		return
 	}
-	smp, errText, last := s.telemetry.Snapshot()
+	_, _, errText, last := s.telemetry.Status()
 	window := telemetry.ParseWindow(r.URL.Query().Get("range"), r.URL.Query().Get("step"), time.Now().UTC())
-	if window.Span > telemetry.MaxHistory && s.historyDB != nil {
-		var err error
-		smp, err = s.telemetry.Since(window.From)
-		if err != nil {
-			errText = "Cannot read persistent metrics: " + err.Error()
-			smp = nil
-		}
+	smp, err := s.telemetry.Window(window)
+	if err != nil {
+		errText = "Cannot read persistent metrics: " + err.Error()
+		smp = nil
 	}
-	smp = telemetry.WindowSamples(smp, window)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(map[string]any{"samples": smp, "error": errText, "lastPoll": last, "intervalSeconds": int(telemetry.PollInterval / time.Second), "range": window.Range, "step": window.Step, "stepSeconds": window.StepSeconds, "from": window.From, "to": window.To, "retentionHours": s.retentionDays * 24, "persistent": s.historyDB != nil})
@@ -481,7 +494,7 @@ func formLimit(path string) int64 {
 		return 2 << 20
 	case path == "/policies":
 		return 1 << 20 // allowlist
-	case strings.HasPrefix(path, "/zones/") && strings.HasSuffix(path, "/records/batch"):
+	case strings.HasPrefix(path, "/zones/") && strings.HasSuffix(path, "/records/batch"), path == "/records/replace":
 		return 512 << 10
 	case strings.HasPrefix(path, "/zones/") && strings.Contains(path, "/records"):
 		return 16 << 10

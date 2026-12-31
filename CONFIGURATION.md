@@ -1,4 +1,4 @@
-# EasyDNS Web configuration (0.3.0)
+# EasyDNS Web configuration (0.4.0)
 
 The panel supports two deployment styles and uses the **same settings** in both:
 
@@ -153,3 +153,5 @@ Server names, API URLs and roles declared in `[[servers]]` or environment server
 ## Persistent history and backup
 
 The private panel store is `/var/lib/easydns-ui/history.edkv`; both Docker volumes and normal Debian upgrades retain it. `EASYDNS_UI_RETENTION_DAYS` overrides `[panel] retention_days`. The panel writes 15-second metric samples plus captured transfer and audit events to this binary append-only KV database (no SQLite dependency), and compacts expired entries daily. Before copying the database for a backup, stop the panel to obtain a consistent file. Only new measurements and events still exposed by EasyDNS REST can be collected; server downtime and expired in-memory events are not reconstructed. See [HISTORY-STORAGE.md](HISTORY-STORAGE.md).
+
+The panel asks the Go runtime to stay below 96 MiB and to collect garbage early. The standard variables `GOMEMLIMIT` and `GOGC` override this.

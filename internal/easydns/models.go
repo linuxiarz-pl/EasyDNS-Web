@@ -36,6 +36,7 @@ type Status struct {
 	Listeners        map[string]any `json:"listeners"`
 	Zones            []Zone         `json:"zones"`
 	DNSSECValidation any            `json:"dnssec_validation"`
+	Blocking         *Blocking      `json:"blocking"`
 }
 type Cache struct {
 	Entries     uint64 `json:"entries"`
@@ -334,10 +335,103 @@ type Policies struct {
 	RateLimit               map[string]any   `json:"rate_limit"`
 	Policy                  map[string]any   `json:"policy"`
 	APIAllowedClients       []string         `json:"api_allowed_clients"`
+	Blocking                *Blocking        `json:"blocking"`
 }
 
 // BlockRule is always an API-owned rule. External blocklist feeds are not editable.
 type BlockRule struct {
 	ID   string `json:"id"`
 	Rule string `json:"rule"`
+}
+
+// Blocking tells whether block lists are applied. Nil on servers before 0.1.12.
+type Blocking struct {
+	Enabled     bool   `json:"enabled"`
+	PausedUntil *int64 `json:"paused_until"`
+}
+type TopName struct {
+	Name  string `json:"name"`
+	Count uint64 `json:"count"`
+}
+type TopClient struct {
+	Client string `json:"client"`
+	Count  uint64 `json:"count"`
+}
+
+// Top is what a server was asked most in the last minutes.
+type Top struct {
+	Enabled           bool        `json:"enabled"`
+	Seconds           uint64      `json:"seconds"`
+	Queries           uint64      `json:"queries"`
+	SampledEvery      uint32      `json:"sampled_every"`
+	ClientsAnonymized bool        `json:"clients_anonymized"`
+	Names             []TopName   `json:"names"`
+	Blocked           []TopName   `json:"blocked"`
+	NXDomain          []TopName   `json:"nxdomain"`
+	Failed            []TopName   `json:"failed"`
+	Clients           []TopClient `json:"clients"`
+}
+type Finding struct {
+	Level  string `json:"level"`
+	Code   string `json:"code"`
+	Name   string `json:"name"`
+	Detail string `json:"detail"`
+}
+
+// ZoneCheck compares a zone with its name servers and its parent zone.
+type ZoneCheck struct {
+	Serial      uint32    `json:"serial"`
+	Signed      bool      `json:"signed"`
+	Errors      int       `json:"errors"`
+	Warnings    int       `json:"warnings"`
+	Findings    []Finding `json:"findings"`
+	NameServers []struct {
+		Name      string `json:"name"`
+		Resolved  bool   `json:"resolved"`
+		Addresses []struct {
+			Address string  `json:"address"`
+			State   string  `json:"state"`
+			Serial  *uint32 `json:"serial"`
+			MS      float64 `json:"ms"`
+		} `json:"addresses"`
+	} `json:"nameservers"`
+	Parent *struct {
+		Zone string   `json:"zone"`
+		NS   []string `json:"ns"`
+	} `json:"parent"`
+	DS        *[]string `json:"ds"`
+	Unchecked struct {
+		Names     int  `json:"names"`
+		MoreNames bool `json:"more_names"`
+	} `json:"unchecked"`
+}
+
+// FoundRecord is a record with the zone it is in.
+type FoundRecord struct {
+	Record
+	Zone     string `json:"zone"`
+	Editable bool   `json:"editable"`
+	Reason   string `json:"reason"`
+}
+type Found struct {
+	Items []FoundRecord `json:"items"`
+	Total int           `json:"total"`
+}
+
+// Replaced is the preview or the result of replacing a value in all zones.
+type Replaced struct {
+	DryRun  bool `json:"dry_run"`
+	Records int  `json:"records"`
+	Failed  int  `json:"failed"`
+	Zones   []struct {
+		Zone      string  `json:"zone"`
+		Serial    uint32  `json:"serial"`
+		NewSerial *uint32 `json:"new_serial"`
+		Error     string  `json:"error"`
+		Records   []struct {
+			Before Record `json:"before"`
+			After  Record `json:"after"`
+		} `json:"records"`
+	} `json:"zones"`
+	Other []FoundRecord `json:"other"`
 }

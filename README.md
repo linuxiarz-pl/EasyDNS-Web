@@ -1,12 +1,15 @@
 # EasyDNS Web
 
-## EasyDNS Web 0.3.0: zone history, saving in one step, more statistics
+## EasyDNS Web 0.4.0: less memory, watching and changing all zones
 
-Made for **EasyDNS 0.1.11**, and works with older servers: without the new endpoints, changes are saved one by one, the History tab says that the server does not offer it, and Metrics shows what the server reports.
+Made for **EasyDNS 0.1.12**, and works with older servers: pages that need a newer server say so.
 
-- **History** tab: every saved version of a zone, who changed it, what was added and removed, and a way back to an earlier version.
-- Changes collected on the Records page are saved together: all of them or none.
-- Queries for each zone, record types, transports, resolver and zone traffic counters, memory used by the server.
+- **Right now**: the most asked names, clients, blocked and failing names of the last minutes, refreshed by itself.
+- **Check** tab of a zone: mistakes in its records, the serial on every name server, delegation and DS in the parent zone.
+- **Find records** in all zones, and **replace an address** in all zones after a preview.
+- **Pause blocking** for a while; it starts again by itself.
+- **History** tab: every saved version of a zone and a way back. Changes on the Records page are saved together.
+- Runs in well under 100 MB with 30 days of samples. The history file is converted at the first start; copy it before the upgrade if you may want to go back to 0.3.0. See [CHANGELOG.md](CHANGELOG.md).
 
 This version implements the **EasyDNS 0.1.9** query-logging contract. The **Query log** page now exposes two independent streams, **Resolver queries** (`resolver-query`) and **Authoritative zones** (`zone-query`), including UDP fast-path and authoritative packet-cache events. Each stream has its own enabled/active state, categories, sampling, output path/format, client anonymization, counters, enable/disable/reopen controls and read-only tail with filters and rotation-aware pagination. The old `/api/v1/logging/query` and `PUT /api/v1/logging` calls are no longer used. Query-log contents require an **admin** API token or the local Unix control socket; read-only tokens may inspect statuses only.
 
@@ -65,8 +68,8 @@ With optional multi-server enabled, the server overview links directly to the **
 EasyDNS itself must already be installed and running. Install the matching EasyDNS Web package:
 
 ```bash
-sudo apt install ./easydns-ui_0.3.0-1_amd64.deb
-# On ARM64, use easydns-ui_0.3.0-1_arm64.deb instead.
+sudo apt install ./easydns-ui_0.4.0-1_amd64.deb
+# On ARM64, use easydns-ui_0.4.0-1_arm64.deb instead.
 sudo systemctl status easydns-ui
 sudo cat /etc/easydns-ui/panel.password
 ```
@@ -146,7 +149,7 @@ Only Docker is required on the build host (no local Go or `dpkg-deb`):
 ```bash
 ./scripts/build_deb.sh                         # amd64 + arm64
 ./scripts/build_deb.sh --arch amd64
-./scripts/build_deb.sh --arch arm64 --version 0.3.0-1
+./scripts/build_deb.sh --arch arm64 --version 0.4.0-1
 make docker-deb ARCH=all
 ```
 

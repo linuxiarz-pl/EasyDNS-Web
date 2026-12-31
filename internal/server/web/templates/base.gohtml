@@ -44,3 +44,7 @@
   <div class="chart-foot" data-chart-legend="{{.ID}}">Measured EasyDNS samples</div>
 </section>
 {{end}}
+
+{{define "blocking"}}{{with .Data.Blocking}}{{if and .Enabled .PausedUntil}}<section class="attention"><div><h2>Blocking is paused until {{until .}}</h2><p>Blocklists are not applied. Blocking starts again by itself.</p></div><form method="post" action="/policies/pause"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="minutes" value="0"><input type="hidden" name="next" value="{{template "pause_next" $}}"><button class="btn-ui btn-primary-ui" type="submit">Block again now</button></form></section>{{end}}{{end}}{{end}}
+{{define "pause_next"}}{{if eq .Active "overview"}}/{{else if eq .Active "activity"}}/activity{{else}}/policies{{end}}{{end}}
+{{define "pause"}}<form method="post" action="/policies/pause" class="pause-form"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{template "pause_next" .}}"><label>Pause blocking for <select class="field compact-field" name="minutes"><option value="5">5 minutes</option><option value="15" selected>15 minutes</option><option value="60">1 hour</option><option value="240">4 hours</option></select></label><button class="btn-ui" type="submit">Pause</button></form>{{end}}

@@ -76,7 +76,7 @@ func (s *Server) changedBy(ctx context.Context, zone string) map[string]string {
 	if s.get(ctx, "/api/v1/audit?n=1000", &log) != nil {
 		return out
 	}
-	names := map[string]string{"record-add": "record added", "record-update": "record changed", "record-delete": "record deleted", "records-batch": "saved together", "zone-replace": "edited as text", "zone-restore": "earlier version restored", "dns-update": "dynamic update"}
+	names := map[string]string{"record-add": "record added", "record-update": "record changed", "record-delete": "record deleted", "records-batch": "saved together", "zone-replace": "edited as text", "zone-restore": "earlier version restored", "records-replace": "address replaced", "dns-update": "dynamic update"}
 	for _, a := range log.Items {
 		m := auditSerial.FindStringSubmatch(a.Detail)
 		if m == nil || a.Result != "ok" || !strings.EqualFold(strings.TrimSuffix(a.Target, "."), strings.TrimSuffix(zone, ".")) {
