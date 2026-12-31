@@ -218,7 +218,7 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 		d.RecentQueryRate = sm[len(sm)-1].QueryRate
 	}
 	d.SamplingCount = len(sm)
-	d.SamplingTime = last
+	d.SamplingTime = last.Local()
 	d.SamplingError = e
 	subtitle := "Real counters and live samples collected by this panel."
 	if d.MetricsMode != "single" {

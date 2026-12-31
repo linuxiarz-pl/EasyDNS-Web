@@ -52,7 +52,7 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 		d.Upstreams = groups.Items
 	}
 	d.SamplingCount = len(smp)
-	d.SamplingTime = last
+	d.SamplingTime = last.Local()
 	d.SamplingError = e
 	if len(errs) > 0 {
 		d.Error = strings.Join(errs, "; ")
