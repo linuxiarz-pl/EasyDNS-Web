@@ -1,6 +1,6 @@
 # EasyDNS Web
 
-## EasyDNS Web 0.6.1: DNSSEC, keys and update rules
+## EasyDNS Web 0.7.0: why a name is blocked, DNSSEC, keys and update rules
 
 Made for **EasyDNS 0.1.15**, and works with older servers: pages that need a newer server say so.
 
@@ -8,6 +8,8 @@ Made for **EasyDNS 0.1.15**, and works with older servers: pages that need a new
 - **Keys** (menu Zones): make a TSIG key for a router, a secondary or a certificate client, give it a new secret, delete it. The secret is shown **once**, right after it is made; the panel does not store it. HMAC-MD5 is there for old devices such as MikroTik. Needs EasyDNS 0.1.15.
 - **Updates** tab of a zone: which key may change which names and record types by dynamic update (RFC 2136). Example for a router with a changing address: make the key `router.example.com`, then on this tab choose it, "exactly this name", `office`, `A AAAA`. Needs EasyDNS 0.1.15.
 - **DNSSEC exceptions** (menu Resolver): do not check the signatures of a domain whose owner made a mistake, for an hour up to 30 days or until you remove it. Needs EasyDNS 0.1.15.
+- **Is it blocked?** (menu Filtering): choose a name, a record type and a client, and see which list and rule block it. See [Blocking](#blocking).
+- **Check** of a block list, downloads on demand and lists for chosen record types. See [Blocking](#blocking).
 - **Right now**: the most asked names, clients, blocked and failing names of the last minutes, refreshed by itself.
 - **Check** tab of a zone: mistakes in its records, the serial on every name server, delegation and DS in the parent zone.
 - **Find records** in all zones, and **replace an address** in all zones after a preview.
@@ -23,6 +25,34 @@ This version implements the **EasyDNS 0.1.9** query-logging contract. The **Quer
 The API returns only a bounded view of the current log file, not a query-history database. Enabled resolver logging with no selected categories remains idle (no writer). Zone logging is independently disabled by default even though its default categories include allowed, cached and errors. Application diagnostics and administrative audit are separate. The supplied 0.1.9 OpenAPI listing omits logging routes, so the panel validates their presence with a separate read-only runtime probe instead of incorrectly reporting a missing route. See [API-MAPPING.md](API-MAPPING.md) and EasyDNS 0.1.9 `docs/query-logging.md`.
 
 Existing blocklist source, protection, client policies, DNS and multi-server workflows from Web 0.1.5 remain available. Native writes still go through the selected server with private credentials, browser-session authentication and CSRF protection.
+
+## Blocking
+
+**Why does a page not work for somebody?** Open Filtering, *Is it blocked?*, enter the name (`ads.example.com`), the record type (browsers ask for `A`, `AAAA` and `HTTPS`) and the address of the client. The client matters, because client policies can choose other lists or block nothing. The answer shows:
+
+| Row | Meaning |
+| --- | --- |
+| blocked by | the list, with its category; `api` means a rule added in the panel, `types` means the record type itself is blocked |
+| rule | the entry of the list that matched; `example.com` also covers the names below it |
+| answer | what the client gets: `nxdomain`, `refused`, `null` (0.0.0.0 or ::), `address` or `nodata` |
+| client policy | the first policy whose clients include this address |
+
+"Not now, but it will be" means that blocking is paused. *Allow this name for everybody* puts the name on the allowlist. Nothing is looked up in DNS and the check is not written to the query log. It concerns only the name you enter: a name that is a CNAME to a blocked one is blocked too, and response policy zones (RPZ) are not included.
+
+**Is a list all right?** On Blocklists press *Check*. The server reads its stored copy again:
+
+| Row | Meaning |
+| --- | --- |
+| names it blocks, names it allows | rules in use; AdGuard `@@` rules allow |
+| repeated lines | harmless |
+| lines with a mistake | left out; the server refuses a list with more than 10 % of them |
+| rules only for browsers | cosmetic and similar AdGuard rules, which mean nothing in DNS |
+
+"The list cannot be used" is followed by the reason, for example that it has not been downloaded yet.
+
+**When are lists downloaded?** *Look for new versions every* sets it for all lists: `30m`, `12h`, `1d`, or `0` for never; the server waits at least a minute. A list with a refresh interval of its own keeps it. *Refresh all* asks for new versions at once, and with *even if unchanged* downloads everything again, which helps when a stored copy is damaged.
+
+**A list for some record types.** In the form of a list enter for example `AAAA` in *Only for record types*. The list then blocks only these questions and the others are answered as usual. Empty means all types. Lists from configuration files are changed there (`types`).
 
 ## Features
 
@@ -75,8 +105,8 @@ With optional multi-server enabled, the server overview links directly to the **
 EasyDNS itself must already be installed and running. Install the matching EasyDNS Web package:
 
 ```bash
-sudo apt install ./easydns-ui_0.6.1-1_amd64.deb
-# On ARM64, use easydns-ui_0.6.1-1_arm64.deb instead.
+sudo apt install ./easydns-ui_0.7.0-1_amd64.deb
+# On ARM64, use easydns-ui_0.7.0-1_arm64.deb instead.
 sudo systemctl status easydns-ui
 sudo cat /etc/easydns-ui/panel.password
 ```

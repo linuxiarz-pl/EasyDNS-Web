@@ -386,6 +386,23 @@ type Blocklists struct {
 	UpdateInterval string                    `json:"update_interval"`
 	State          map[string]map[string]any `json:"state"`
 }
+
+// Decision is what filtering does with one name for one client.
+type Decision struct {
+	Name              string         `json:"name"`
+	Type              string         `json:"type"`
+	Client            string         `json:"client"`
+	Decision          string         `json:"decision"`
+	ProtectionEnabled bool           `json:"protection_enabled"`
+	PausedUntil       *int64         `json:"paused_until"`
+	ClientPolicy      map[string]any `json:"client_policy"`
+	Match             *struct {
+		List     string `json:"list"`
+		Rule     string `json:"rule"`
+		Category string `json:"category"`
+		Action   string `json:"action"`
+	} `json:"match"`
+}
 type Policies struct {
 	APIManagedACLs          []string         `json:"api_managed_acls"`
 	APIManagedViews         []string         `json:"api_managed_views"`

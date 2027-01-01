@@ -30,7 +30,7 @@ func TestContractAndPreflightForSelectedServer(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("diagnostics status %d: %s", w.Code, w.Body.String())
 	}
-	for _, want := range []string{"API contract coverage", "0.1.6", "4 / 62", "Missing", "zones[0].name", "invalid zone name", "broad client network", "Configuration preflight", "Query logging API (runtime)", "Both streams detected"} {
+	for _, want := range []string{"API contract coverage", "0.1.6", "4 / 64", "Missing", "zones[0].name", "invalid zone name", "broad client network", "Configuration preflight", "Query logging API (runtime)", "Both streams detected"} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("diagnostics did not show %q", want)
 		}

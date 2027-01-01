@@ -2,7 +2,7 @@
 
 ## Menu
 
-The menu is at the top: Start, Zones, Resolver (Upstreams, Cache, DNS lookup), Filtering (Policies, Blocklists, Views, ACL, Rate limiting), Activity (Metrics, Query log, Audit log) and System (Server status, Configuration, and Servers in multi-server mode). Addresses did not change, except for these additions:
+The menu is at the top: Start, Zones, Resolver (Upstreams, Cache, DNS lookup), Filtering (Policies, Blocklists, Is it blocked?, Views, ACL, Rate limiting), Activity (Metrics, Query log, Audit log) and System (Server status, Configuration, and Servers in multi-server mode). Addresses did not change, except for these additions:
 
 - `POST /zones/{zone}/records/batch` saves the changes collected on the Records page.
 - `POST /theme` stores light or dark in a cookie.
@@ -10,6 +10,8 @@ The menu is at the top: Start, Zones, Resolver (Upstreams, Cache, DNS lookup), F
 - `/records?q=` searches all zones; `/records/replace?from=&to=` previews a replacement and `POST` to the same address makes it in the ticked zones.
 - `/activity?minutes=` shows what is asked now and refreshes itself every 10 seconds; `POST /activity/allow` puts a name on the allowlist.
 - `POST /policies/pause` with `minutes` pauses blocking, `minutes=0` ends the pause.
+- `/blocked?name=&type=&client=` says whether and why a name is blocked for a client.
+- `POST /blocklists/sources/{id}/check` shows the result of reading a stored list; `POST /blocklists/interval` changes the time between downloads.
 - `/zones/{zone}/history` lists the saved versions of a zone, `/zones/{zone}/restore?serial=N` shows what going back would change, and `POST` to the same address does it.
 
 Without JavaScript, adding, editing and deleting a record still use their own pages. The tree below lists the pages.
@@ -50,6 +52,7 @@ RESOLUTION & POLICY
   Rate limiting (read only)     /rate-limiting
   Blocklists                    /blocklists
     Add rule                    /blocklists/new
+  Is it blocked?                /blocked?name=&type=&client=
 MONITORING & SYSTEM
   Cache                         /cache
   Metrics                       /metrics

@@ -36,6 +36,11 @@ The Go panel accesses a selected EasyDNS instance via REST v1 using server-side 
 | Split-horizon view CRUD | PUT/DELETE `/policies/views/{name}` | API-owned views only, ordered after file-defined views |
 | DNS rate limit | PUT/DELETE `/policies/rate-limit` | Complete override and reset to file-defined settings |
 | Blocklists source status | GET `/blocklists` | Feed counts and download state (read-only feeds) |
+| Is it blocked? | GET `/policies/effective?name=&type=&client=` | `match` is missing when nothing blocks the name; the server ignores a pause here, so the panel reads `paused_until` |
+| Check a list | GET `/blocklists/{id}`, POST `/blocklists/{id}/validate` | The answer holds every name of the list; the panel only counts them while reading. 409: not downloaded, 422: not usable |
+| Download lists | POST `/blocklists/refresh`, POST `/blocklists/{id}/refresh`, GET `/blocklists/jobs/{id}` | `force: true` ignores ETag and Last-Modified |
+| Interval of all lists | PUT `/policies` with `update_interval` only | Other policy fields stay as they are |
+| Record types of a list | POST `/blocklists`, PATCH `/blocklists/{id}` with `types` | Empty list: all types |
 | API block rules | GET `/blocklists/rules`, POST `/blocklists`, PUT/DELETE `/blocklists/rules/{id}` | List/create/edit/delete API-owned rules |
 | Cache stats / flush | GET/DELETE `/cache` | Full flush or domain-specific |
 | Query diagnostics | GET `/query?name=&type=` | One live test query, not historical query log |

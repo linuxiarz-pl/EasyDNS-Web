@@ -49,6 +49,14 @@ func (s *Server) sourceForm(w http.ResponseWriter, r *http.Request, id string) {
 				d.Form[name] = val
 			}
 		}
+		d.Form["update_interval"] = everyText(detail.Source["update_interval"])
+		if types, ok := detail.Source["types"].([]any); ok {
+			var names []string
+			for _, t := range types {
+				names = append(names, fmt.Sprint(t))
+			}
+			d.Form["types"] = strings.Join(names, " ")
+		}
 		if val, ok := detail.Source["enabled"].(bool); ok && !val {
 			d.Form["enabled"] = "false"
 		}
@@ -66,7 +74,7 @@ func (s *Server) sourceForm(w http.ResponseWriter, r *http.Request, id string) {
 }
 
 func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request, id string) {
-	d := PageData{Action: "create", Form: formValues(r, "id", "name", "url", "file", "format", "description", "category", "update_interval", "enabled")}
+	d := PageData{Action: "create", Form: formValues(r, "id", "name", "url", "file", "format", "description", "category", "update_interval", "types", "enabled")}
 	// An unchecked HTML checkbox is omitted from the POST body.
 	d.Form["enabled"] = "false"
 	if r.FormValue("enabled") == "true" {
@@ -86,10 +94,17 @@ func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request, id string) {
 	if d.Form["format"] == "" {
 		d.Form["format"] = "auto"
 	}
+	types, ok := listTypes(d.Form["types"])
+	if !ok && d.Error == "" {
+		d.Error = "Write record types like AAAA or HTTPS, separated by spaces."
+	}
 	if d.Error == "" {
 		body := map[string]any{"name": d.Form["name"], "format": d.Form["format"], "description": d.Form["description"], "category": d.Form["category"]}
 		if d.Form["update_interval"] != "" {
 			body["update_interval"] = d.Form["update_interval"]
+		}
+		if len(types) > 0 || id != "" {
+			body["types"] = types
 		}
 		remote, local := strings.TrimSpace(d.Form["url"]), strings.TrimSpace(d.Form["file"])
 		endpoint, method := "/api/v1/blocklists", "POST"
@@ -153,9 +168,14 @@ func (s *Server) sourceAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		redirect(w, r, "/blocklists?notice=source-deleted")
-	case (action == "enable" || action == "disable" || action == "refresh" || action == "validate") && r.Method == http.MethodPost:
-		var job any
-		if err := s.api.Write(r.Context(), "POST", "/api/v1/blocklists/"+id+"/"+action, nil, "", &job); err != nil {
+	case action == "check" && r.Method == http.MethodPost:
+		s.sourceCheck(w, r, id)
+	case (action == "enable" || action == "disable" || action == "refresh") && r.Method == http.MethodPost:
+		var job, body any
+		if action == "refresh" && r.FormValue("force") == "true" {
+			body = map[string]bool{"force": true}
+		}
+		if err := s.api.Write(r.Context(), "POST", "/api/v1/blocklists/"+id+"/"+action, body, "", &job); err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
@@ -180,7 +200,7 @@ func (s *Server) sourcesRefreshAll(w http.ResponseWriter, r *http.Request) {
 	var result struct {
 		JobID string `json:"job_id"`
 	}
-	if err := s.api.Write(r.Context(), "POST", "/api/v1/blocklists/refresh", map[string]any{"force": false}, "", &result); err != nil {
+	if err := s.api.Write(r.Context(), "POST", "/api/v1/blocklists/refresh", map[string]any{"force": r.FormValue("force") == "true"}, "", &result); err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}

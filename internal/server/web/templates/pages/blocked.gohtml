@@ -1,0 +1,12 @@
+{{define "content"}}<form class="toolbar-form" method="get" action="/blocked"><input class="field field-search mono" name="name" value="{{selectval .Data.Form "name"}}" placeholder="ads.example.com" aria-label="Name" required maxlength="255"><select class="field compact-field" name="type" aria-label="Record type">{{range blockTypes}}<option {{if eq . (selectval $.Data.Form "type")}}selected{{end}}>{{.}}</option>{{end}}</select><input class="field field-select mono" name="client" value="{{selectval .Data.Form "client"}}" placeholder="192.0.2.10" aria-label="Address of the client" required maxlength="45"><button class="btn-ui btn-primary-ui" type="submit">Check</button></form>
+{{with .Data.Decision}}<div class="section-head found-head"><h2>{{if .Match}}{{if .PausedUntil}}Not now, but it will be{{else}}Yes, it is blocked{{end}}{{else}}No, it is not blocked{{end}}</h2>{{if and .Match (ne .Match.Rule .Type)}}<form method="post" action="/activity/allow"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/blocked"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="client" value="{{.Client}}"><button class="btn-ui" type="submit">Allow this name for everybody</button></form>{{end}}</div>
+<div class="table-scroll"><table class="zonefile"><tbody>
+<tr><th scope="row">question</th><td>{{.Name}} {{.Type}} from {{.Client}}</td></tr>
+{{with .Match}}<tr><th scope="row">blocked by</th><td>{{.List}}{{with .Category}} ({{.}}){{end}}</td></tr>
+<tr><th scope="row">rule</th><td>{{.Rule}}</td></tr>
+<tr><th scope="row">answer</th><td>{{.Action}}</td></tr>{{end}}
+<tr><th scope="row">client policy</th><td>{{if .ClientPolicy}}<a href="/policies">{{string (get .ClientPolicy "name")}}</a>{{if eq (string (get .ClientPolicy "exempt")) "true"}}, never blocked{{end}}{{else}}none, the general policy applies{{end}}</td></tr>
+</tbody></table></div>
+{{if .PausedUntil}}<p class="after-table">Blocking is paused until {{stamp .PausedUntil}}. Nothing is blocked before that. <a href="/policies">Policies</a></p>{{end}}
+{{if not .ProtectionEnabled}}<p class="after-table">Blocking is switched off on this server, so nothing is blocked. <a href="/policies">Policies</a></p>{{end}}
+<p class="after-table subtle">Only this name was checked. If it is a CNAME to a blocked name, its answer is blocked too. Response policy zones (RPZ) are not included.</p>{{end}}{{end}}

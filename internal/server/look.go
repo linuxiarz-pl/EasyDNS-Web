@@ -45,7 +45,7 @@ func navigation(multi bool) []NavSection {
 		{"Start", []NavLink{{"overview", "Start", "/"}}},
 		{"Zones", []NavLink{{"zones", "Zones", "/zones"}, {"search", "Find records", "/records"}, {"replace", "Replace an address", "/records/replace"}, {"keys", "Keys", "/keys"}}},
 		{"Resolver", []NavLink{{"upstreams", "Upstreams", "/upstreams"}, {"cache", "Cache", "/cache"}, {"query", "DNS lookup", "/query"}, {"exceptions", "DNSSEC exceptions", "/dnssec-exceptions"}}},
-		{"Filtering", []NavLink{{"policies", "Policies", "/policies"}, {"blocklists", "Blocklists", "/blocklists"}, {"views", "Views", "/views"}, {"acl", "ACL", "/acl"}, {"rate", "Rate limiting", "/rate-limiting"}}},
+		{"Filtering", []NavLink{{"policies", "Policies", "/policies"}, {"blocklists", "Blocklists", "/blocklists"}, {"blocked", "Is it blocked?", "/blocked"}, {"views", "Views", "/views"}, {"acl", "ACL", "/acl"}, {"rate", "Rate limiting", "/rate-limiting"}}},
 		{"Activity", []NavLink{{"metrics", "Metrics", "/metrics"}, {"activity", "Right now", "/activity"}, {"querylog", "Query log", "/query-log"}, {"audit", "Audit log", "/audit"}}},
 		{"System", system},
 	}

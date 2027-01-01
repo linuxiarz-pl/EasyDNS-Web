@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0: why is a name blocked, and is a list all right
+
+Works with EasyDNS 0.1.9 and newer; nothing has to be changed on the server.
+
+- **Is it blocked?** (menu Filtering): give a name, a record type and the address of a client, and see whether filtering stops it, which list and rule do it, what the client gets instead and which client policy applies. The name can be allowed from there. Blocked entries of the query log have a **Why?** link to it.
+- Blocklists: **Check** reads the copy of a list the server has and counts the names it blocks and allows, repeated lines, lines with a mistake and rules meant only for browsers. It also says why a list cannot be used.
+- Blocklists: the time between downloads of all lists can be changed on the page. Until now it was only shown.
+- Blocklists: **even if unchanged** next to Refresh all, and **Download it again** after a check, get the whole list also when its server says it has not changed.
+- A list can block only chosen record types, such as `AAAA` or `HTTPS`.
+- The download table shows the number of rules, "Not yet" instead of "Failed" for a list nobody has downloaded, and the result of a refresh in plain words. Intervals are written as `1d`, not `86400s`.
+- The server API page checks the two new operations.
+
 ## 0.6.1: DNSSEC records hidden by default
 
 - Records: **Hide DNSSEC records** is checked by default. Uncheck it to see all records; choosing a DNSSEC type such as RRSIG or DS shows its records at once.

@@ -104,7 +104,7 @@ func nodeSwitchDestination(raw string) string {
 		return "/blocklists"
 	case strings.HasPrefix(path, "/servers/") || path == "/servers":
 		return "/"
-	case path == "/", path == "/zones", path == "/query", path == "/upstreams", path == "/policies", path == "/views", path == "/acl", path == "/rate-limiting", path == "/blocklists", path == "/query-log", path == "/cache", path == "/metrics", path == "/audit", path == "/status", path == "/configuration":
+	case path == "/", path == "/zones", path == "/query", path == "/upstreams", path == "/policies", path == "/views", path == "/acl", path == "/rate-limiting", path == "/blocklists", path == "/blocked", path == "/query-log", path == "/cache", path == "/metrics", path == "/audit", path == "/status", path == "/configuration":
 		return raw
 	default:
 		return "/"

@@ -17,6 +17,12 @@ import (
 
 const maxResponse = 16 << 20
 
+// maxStream bounds an answer that is read piece by piece; a block list may have 64 MiB.
+const maxStream = 256 << 20
+
+// Stream as the result of a call reads the answer itself, without keeping it in memory.
+type Stream func(io.Reader) error
+
 type Client struct {
 	base      string
 	tokenFile string
@@ -109,6 +115,12 @@ func (c *Client) Do(ctx context.Context, method, path string, body any, etag str
 		return "", &Error{Message: "EasyDNS API unavailable: " + e.Error()}
 	}
 	defer resp.Body.Close()
+	if read, ok := out.(Stream); ok && resp.StatusCode/100 == 2 {
+		if e := read(io.LimitReader(resp.Body, maxStream)); e != nil {
+			return "", fmt.Errorf("decode EasyDNS response: %w", e)
+		}
+		return "", nil
+	}
 	raw, e := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
 	if e != nil {
 		return "", e

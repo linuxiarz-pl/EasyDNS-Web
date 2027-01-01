@@ -86,6 +86,11 @@ func (s *Server) activityAllow(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
+	if r.FormValue("next") == "/blocked" {
+		q := url.Values{"notice": {"name-allowed"}, "name": {name}, "type": {r.FormValue("type")}, "client": {r.FormValue("client")}}
+		redirect(w, r, "/blocked?"+q.Encode())
+		return
+	}
 	redirect(w, r, "/activity?notice=name-allowed")
 }
 

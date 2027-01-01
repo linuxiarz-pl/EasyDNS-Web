@@ -48,6 +48,8 @@ type PageData struct {
 	Blocklists             easydns.Blocklists
 	BlockRules             []easydns.BlockRule
 	RefreshJob             map[string]any
+	Decision               *easydns.Decision
+	ListCheck              *ListCheck
 	QueryLogConfig         map[string]any
 	QueryLogStatus         map[string]any
 	QueryLogResolverStatus map[string]any
@@ -289,6 +291,7 @@ func funcs() template.FuncMap {
 			}
 			return false
 		},
+		"item": func(v any) map[string]any { m, _ := v.(map[string]any); return m },
 		"list": func(v any) []any { x, _ := v.([]any); return x },
 		"get": func(m map[string]any, k string) any {
 			if m == nil {
@@ -336,13 +339,16 @@ func funcs() template.FuncMap {
 			}
 			return time.Unix(*b.PausedUntil, 0).Local().Format("15:04")
 		},
-		"ttl":     ttlText,
-		"span":    func(v uint64) string { return span(time.Duration(v) * time.Second) },
-		"safeurl": safeURL,
-		"redact":  redactURLs,
-		"asjson":  func(v any) string { b, _ := json.MarshalIndent(v, "", "  "); return string(b) },
-		"lower":   strings.ToLower,
-		"eqkind":  strings.EqualFold,
+		"ttl":        ttlText,
+		"span":       func(v uint64) string { return span(time.Duration(v) * time.Second) },
+		"safeurl":    safeURL,
+		"every":      everyText,
+		"listkey":    listKey,
+		"blockTypes": func() []string { return blockTypes },
+		"redact":     redactURLs,
+		"asjson":     func(v any) string { b, _ := json.MarshalIndent(v, "", "  "); return string(b) },
+		"lower":      strings.ToLower,
+		"eqkind":     strings.EqualFold,
 		"selectval": func(m map[string]string, k string) string {
 			if m == nil {
 				return ""

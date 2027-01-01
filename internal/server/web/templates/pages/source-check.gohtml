@@ -1,0 +1,13 @@
+{{define "content"}}{{with .Data.ListCheck}}<div class="section-head"><h2>{{if .Problem}}The list cannot be used{{else if .Rejected}}The list works, some lines do not{{else}}The list is fine{{end}}</h2>{{if and .Remote .Enabled}}<form method="post" action="/blocklists/sources/{{.ID}}/refresh"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="force" value="true"><button class="btn-ui" type="submit">Download it again</button></form>{{end}}</div>
+{{with .Problem}}<div class="notice-inline">{{redact .}}</div>{{end}}
+<div class="table-scroll"><table class="zonefile"><tbody>
+{{if not .Problem}}<tr><th scope="row">names it blocks</th><td>{{int .Blocked}}</td></tr>
+<tr><th scope="row">names it allows</th><td>{{int .Allowed}}</td></tr>
+<tr><th scope="row">repeated lines</th><td>{{int .Duplicate}}</td></tr>
+<tr><th scope="row">lines with a mistake</th><td>{{int .Rejected}}{{if .Rejected}}, left out{{end}}</td></tr>
+<tr><th scope="row">rules only for browsers</th><td>{{int .Unsupported}}{{if .Unsupported}}, left out{{end}}</td></tr>{{end}}
+{{if .Remote}}<tr><th scope="row">last download</th><td>{{anytime (get .State "last_success")}}</td></tr>
+<tr><th scope="row">last attempt</th><td>{{anytime (get .State "last_attempt")}}{{with get .State "message"}}: {{redact .}}{{end}}</td></tr>
+{{if .Enabled}}<tr><th scope="row">next attempt</th><td>{{if eq (anytime (get .State "last_attempt")) "never"}}in a moment{{else if .Next}}{{anytime .Next}}{{else}}only by hand{{end}}</td></tr>{{end}}{{end}}
+</tbody></table></div>{{if not .Enabled}}<p class="after-table subtle">This list is disabled, so it blocks nothing now.</p>{{end}}{{end}}
+<p class="after-table"><a href="/blocklists">All lists</a></p>{{end}}

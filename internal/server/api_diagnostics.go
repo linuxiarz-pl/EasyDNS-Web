@@ -72,6 +72,8 @@ var requiredAPIChecks = []APICheck{
 	{Area: "Policies", Name: "Set rate limits", Method: "PUT", Path: "/policies/rate-limit"},
 	{Area: "Policies", Name: "Reset rate limits", Method: "DELETE", Path: "/policies/rate-limit"},
 	{Area: "Policies", Name: "Blocklist overview", Method: "GET", Path: "/blocklists"},
+	{Area: "Policies", Name: "Is a name blocked", Method: "GET", Path: "/policies/effective"},
+	{Area: "Policies", Name: "Check a blocklist", Method: "POST", Path: "/blocklists/{id}/validate"},
 	{Area: "Policies", Name: "Create blocklist rule", Method: "POST", Path: "/blocklists"},
 	{Area: "Policies", Name: "Blocklist rules", Method: "GET", Path: "/blocklists/rules"},
 	{Area: "Policies", Name: "Modify blocklist rule", Method: "PUT", Path: "/blocklists/rules/{id}"},

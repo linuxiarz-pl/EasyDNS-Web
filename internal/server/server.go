@@ -19,7 +19,7 @@ import (
 	"path/filepath"
 )
 
-var Version = "0.6.1"
+var Version = "0.7.0"
 
 func New(cfg config.Config) (*Server, error) {
 	a, err := newAuth(cfg)
@@ -285,6 +285,10 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 		s.sourcesRefreshAll(w, r)
 	case strings.HasPrefix(r.URL.Path, "/blocklists/sources/"):
 		s.sourceAction(w, r)
+	case r.URL.Path == "/blocked" && r.Method == "GET":
+		s.blocked(w, r)
+	case r.URL.Path == "/blocklists/interval" && r.Method == "POST":
+		s.listInterval(w, r)
 	case r.URL.Path == "/blocklists" && r.Method == "GET":
 		s.blocklists(w, r)
 	case r.URL.Path == "/blocklists/new" && r.Method == "GET":
@@ -448,6 +452,8 @@ func notice(n string) (string, string) {
 		return "All changes saved.", "ok"
 	case "source-updated":
 		return "Blocklist source saved.", "ok"
+	case "interval-saved":
+		return "Saved. Lists with an interval of their own keep it.", "ok"
 	case "source-deleted":
 		return "Blocklist source deleted.", "ok"
 	case "query-log-updated":
