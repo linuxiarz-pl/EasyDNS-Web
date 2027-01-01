@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -154,6 +155,15 @@ func parseRecordCursor(raw string) int {
 	return cursor
 }
 
+// hideDNSSEC tells whether the record list leaves out DNSSEC records. It does unless the box was
+// unchecked (the form then sends only the hidden "0") or a DNSSEC type is what the user asks for.
+func hideDNSSEC(v url.Values) bool {
+	if isDNSSECRecordType(strings.TrimSpace(v.Get("type"))) {
+		return false
+	}
+	return !v.Has("hide_dnssec") || slices.Contains(v["hide_dnssec"], "1")
+}
+
 func recordPageURL(zone string, values url.Values, page, cursor int, hide bool) string {
 	q := url.Values{}
 	for _, key := range []string{"name", "type"} {
@@ -162,7 +172,9 @@ func recordPageURL(zone string, values url.Values, page, cursor int, hide bool) 
 		}
 	}
 	q.Set("page", fmt.Sprint(page))
-	if hide {
+	if !hide {
+		q.Set("hide_dnssec", "0")
+	} else {
 		q.Set("hide_dnssec", "1")
 		if cursor > 0 {
 			q.Set("cursor", fmt.Sprint(cursor))

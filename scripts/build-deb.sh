@@ -3,7 +3,7 @@
 set -eu
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 ARCH=${GOARCH:-amd64}
-VERSION=${VERSION:-0.6.0-1}
+VERSION=${VERSION:-0.6.1-1}
 case "$ARCH" in
   amd64|arm64) ;;
   *) echo "Unsupported architecture: $ARCH (use amd64 or arm64)" >&2; exit 1 ;;

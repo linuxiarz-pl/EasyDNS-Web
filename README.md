@@ -1,6 +1,6 @@
 # EasyDNS Web
 
-## EasyDNS Web 0.6.0: DNSSEC, keys and update rules
+## EasyDNS Web 0.6.1: DNSSEC, keys and update rules
 
 Made for **EasyDNS 0.1.15**, and works with older servers: pages that need a newer server say so.
 
@@ -66,7 +66,7 @@ The images under `design/` show the look from before 0.2.0 and are kept only as 
 
 ## Zone record readability and server inventory (0.1.2-1)
 
-On **Zones → [zone] → Records**, check **Hide DNSSEC records** to exclude signatures, DNSKEY and denial-of-existence records from the displayed table while preserving the original DNS data. The filter is off by default, works with name/type search, and persists across Next/Previous links. Counts in this mode refer to the unfiltered API total. No Prometheus or DNS service changes are needed.
+On **Zones → [zone] → Records**, **Hide DNSSEC records** is checked and excludes signatures, DNSKEY and denial-of-existence records from the displayed table while preserving the original DNS data. Uncheck it to see all records; choosing a DNSSEC type (RRSIG, DS and so on) shows its records at once. The filter works with name/type search, and persists across Next/Previous links. Counts in this mode refer to the unfiltered API total. No Prometheus or DNS service changes are needed.
 
 With optional multi-server enabled, the server overview links directly to the **Managed installations** section (`/servers#server-inventory`) and to individual server rows. When disabled, the same URL redirects to **Configuration** with a notice instead of returning 404.
 
@@ -75,8 +75,8 @@ With optional multi-server enabled, the server overview links directly to the **
 EasyDNS itself must already be installed and running. Install the matching EasyDNS Web package:
 
 ```bash
-sudo apt install ./easydns-ui_0.6.0-1_amd64.deb
-# On ARM64, use easydns-ui_0.6.0-1_arm64.deb instead.
+sudo apt install ./easydns-ui_0.6.1-1_amd64.deb
+# On ARM64, use easydns-ui_0.6.1-1_arm64.deb instead.
 sudo systemctl status easydns-ui
 sudo cat /etc/easydns-ui/panel.password
 ```

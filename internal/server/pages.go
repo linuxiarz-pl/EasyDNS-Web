@@ -281,7 +281,7 @@ func (s *Server) zoneDetailWith(w http.ResponseWriter, r *http.Request, name, ta
 	if tab == "records" {
 		v := r.URL.Query()
 		page := getInt(v.Get("page"), 1, 1, 100000)
-		d.HideDNSSEC = v.Get("hide_dnssec") == "1"
+		d.HideDNSSEC = hideDNSSEC(v)
 		d.Filter = map[string]string{"name": v.Get("name"), "type": v.Get("type")}
 		query := url.Values{"page": {strconv.Itoa(page)}, "per_page": {"50"}}
 		for _, key := range []string{"name", "type"} {
@@ -292,40 +292,21 @@ func (s *Server) zoneDetailWith(w http.ResponseWriter, r *http.Request, name, ta
 		d.Pagination = easydns.Pagination{Page: page, PerPage: zoneRecordPageSize}
 		if d.HideDNSSEC {
 			cursor := parseRecordCursor(v.Get("cursor"))
-			// A type included by the user but excluded by the checkbox
-			// yields no visible rows. Still fetch the API metadata so the
-			// total count is not misleadingly reported as zero.
-			if isDNSSECRecordType(v.Get("type")) {
-				var meta easydns.Page[easydns.Record]
-				q := url.Values{"per_page": {"1"}, "page": {"1"}}
-				if text := strings.TrimSpace(v.Get("name")); text != "" {
-					q.Set("name", text)
-				}
-				q.Set("type", strings.TrimSpace(v.Get("type")))
-				if _, er := s.api.Get(r.Context(), "/api/v1/zones/"+easydns.Escape(name)+"/records?"+q.Encode(), &meta); er != nil {
-					if d.Error == "" {
-						d.Error = er.Error()
-					}
-				} else {
-					d.Pagination.Total = meta.Pagination.Total
+			listed, er := s.listVisibleZoneRecords(r.Context(), name, query, cursor, page)
+			if er != nil {
+				if d.Error == "" {
+					d.Error = er.Error()
 				}
 			} else {
-				listed, er := s.listVisibleZoneRecords(r.Context(), name, query, cursor, page)
-				if er != nil {
-					if d.Error == "" {
-						d.Error = er.Error()
-					}
-				} else {
-					d.Records, d.Pagination.Total = listed.records, listed.rawTotal
-					if listed.etag != "" {
-						d.ETag = listed.etag
-					}
-					if listed.hasNext {
-						d.RecordsNextURL = recordPageURL(name, v, page+1, listed.nextCursor, true)
-					}
-					if listed.hasPrev {
-						d.RecordsPrevURL = recordPageURL(name, v, page-1, listed.prevCursor, true)
-					}
+				d.Records, d.Pagination.Total = listed.records, listed.rawTotal
+				if listed.etag != "" {
+					d.ETag = listed.etag
+				}
+				if listed.hasNext {
+					d.RecordsNextURL = recordPageURL(name, v, page+1, listed.nextCursor, true)
+				}
+				if listed.hasPrev {
+					d.RecordsPrevURL = recordPageURL(name, v, page-1, listed.prevCursor, true)
 				}
 			}
 		} else {

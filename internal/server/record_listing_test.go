@@ -95,11 +95,17 @@ func recordPaginationLink(t *testing.T, body, text string) string {
 func TestSignedZoneRecordCheckboxFiltersBeforePagination(t *testing.T) {
 	s := testSignedRecordPanel(t)
 	base := "/zones/example.com./records"
-	before := getSignedRecords(t, s, base)
+	before := getSignedRecords(t, s, base+"?hide_dnssec=0")
 	if !strings.Contains(before, `name="hide_dnssec"`) || !strings.Contains(before, "signature-data") {
-		t.Fatal("default record list must show the checkbox and preserve original records")
+		t.Fatal("with the box unchecked all records must be shown")
 	}
-	first := getSignedRecords(t, s, base+"?hide_dnssec=1")
+	if next := recordPaginationLink(t, before, "Next"); !strings.Contains(next, "hide_dnssec=0") {
+		t.Fatalf("next link must keep the box unchecked: %s", next)
+	}
+	if both := getSignedRecords(t, s, base+"?hide_dnssec=0&hide_dnssec=1"); strings.Contains(both, "signature-data") {
+		t.Fatal("the form with the box checked must hide DNSSEC records")
+	}
+	first := getSignedRecords(t, s, base) // hidden by default
 	if strings.Contains(first, "signature-data") || strings.Count(first, "192.0.2.10") != 50 || !strings.Contains(first, "total before DNSSEC filtering") {
 		t.Fatalf("DNSSEC filter must fill page with non-DNSSEC entries: %d A rows", strings.Count(first, "192.0.2.10"))
 	}
@@ -133,9 +139,9 @@ func TestDNSSECCheckboxPreservesNameAndTypeSearch(t *testing.T) {
 	if err != nil || vals.Query().Get("type") != "A" || vals.Query().Get("name") != "www" || vals.Query().Get("hide_dnssec") != "1" {
 		t.Fatalf("record type/name filters lost in next link: %s, %v", next, err)
 	}
-	empty := getSignedRecords(t, s, "/zones/example.com./records?hide_dnssec=1&type=RRSIG")
-	if strings.Contains(empty, "signature-data") || !strings.Contains(empty, "1,100 total before DNSSEC filtering") {
-		t.Fatal("explicit DNSSEC type filter should be empty, with correct native total")
+	signatures := getSignedRecords(t, s, "/zones/example.com./records?hide_dnssec=1&type=RRSIG")
+	if !strings.Contains(signatures, "signature-data") {
+		t.Fatal("a DNSSEC type chosen by the user must be shown")
 	}
 	for _, typ := range []string{"RRSIG", "NSEC", "NSEC3", "NSEC3PARAM", "DNSKEY", "DS", "CDS", "CDNSKEY"} {
 		if !isDNSSECRecordType(typ) {

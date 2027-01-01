@@ -27,13 +27,13 @@
         {{range $type := filterRecordTypes}}<option value="{{$type}}" {{if eq (selectval $.Data.Filter "type") $type}}selected{{end}}>{{$type}}</option>{{end}}
       </select>
       <label class="record-dnssec-toggle" title="Exclude RRSIG, DNSKEY, NSEC/NSEC3, DS, CDS and other DNSSEC records from the record list">
-        <input type="checkbox" name="hide_dnssec" value="1" data-record-filter-toggle {{if .Data.HideDNSSEC}}checked{{end}}>
+        <input type="hidden" name="hide_dnssec" value="0"><input type="checkbox" name="hide_dnssec" value="1" data-record-filter-toggle {{if .Data.HideDNSSEC}}checked{{end}}>
         <span>Hide DNSSEC records</span>
       </label>
       <button type="submit" class="btn-ui"><svg class="ico"><use href="{{asset "icons.svg"}}#search"/></svg>Filter</button>
     </form>
     <div class="toolbar-end">
-      <span class="subtle desktop-only">{{if .Data.HideDNSSEC}}DNSSEC records hidden{{else}}{{int .Data.Pagination.Total}} records{{end}}</span>
+      <span class="subtle desktop-only">{{int .Data.Pagination.Total}} records{{if .Data.HideDNSSEC}}, DNSSEC hidden{{end}}</span>
       {{if .Data.IsPrimary}}<a class="btn-ui btn-primary-ui" href="{{.Data.ZoneURL}}/records/new" data-add><svg class="ico"><use href="{{asset "icons.svg"}}#plus"/></svg>Add record</a>{{else}}<span class="tag muted-tag">Secondary · read-only</span>{{end}}
     </div>
   </div>

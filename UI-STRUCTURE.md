@@ -25,7 +25,7 @@ DNS
     Import full zone file       /zones/import
     Zone details                /zones/{zone}
       Records                   /zones/{zone}/records
-        Hide DNSSEC records     ?hide_dnssec=1 (UI-only filter, before pagination)
+        Hide DNSSEC records     on by default, ?hide_dnssec=0 shows all (UI-only filter, before pagination)
         Add record              /zones/{zone}/records/new
         Edit record             /zones/{zone}/records/{id}/edit
         Delete record           /zones/{zone}/records/{id}/delete

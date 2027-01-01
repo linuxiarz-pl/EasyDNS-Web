@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1: DNSSEC records hidden by default
+
+- Records: **Hide DNSSEC records** is checked by default. Uncheck it to see all records; choosing a DNSSEC type such as RRSIG or DS shows its records at once.
+
 ## 0.6.0: DNSSEC, keys and update rules
 
 The new parts need EasyDNS 0.1.15; with older servers the pages say so and everything else works as before.
